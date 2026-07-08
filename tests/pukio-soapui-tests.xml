@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<con:soapui-project xmlns:con="http://eviware.com/soapui/config" activeEnvironment="Default"
+    name="Pukio-API-Tests" resourceRoot="" soapui-version="5.7.0">
+
+    <!--
+        PROYECTO SOAPUI - PUKIO POS
+        =============================================================
+        Cómo usarlo:
+        1. Abre SoapUI (gratis, versión "SoapUI Open Source").
+        2. File > Import Project... y selecciona este archivo XML.
+        3. Asegúrate de que el backend esté corriendo en Tomcat
+           (http://localhost:8080/backend/api) y que exista el usuario
+           admin/admin123 en la base de datos (dato semilla del script
+           02_insertar_datos.sql).
+        4. En el árbol de la izquierda: Pukio-API-Tests > TestSuite
+           > click derecho > "Run TestSuite" para correr ambos casos
+           de una sola vez. También puedes correr cada TestCase por
+           separado (click derecho sobre el TestCase > Run).
+        =============================================================
+    -->
+
+    <con:interface xsi:type="con:RestService" id="pukio-rest-api"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" name="Pukio REST API">
+        <con:settings/>
+        <con:endpoints>
+            <con:endpoint>http://localhost:8080/backend/api</con:endpoint>
+        </con:endpoints>
+        <con:resource name="Login" path="/auth/login" id="pukio-login-resource">
+            <con:settings/>
+            <con:method name="POST" id="pukio-login-method">
+                <con:settings/>
+                <con:request name="Login Request" id="pukio-login-request" mediaType="application/json">
+                    <con:settings/>
+                    <con:endpoint>http://localhost:8080/backend/api/auth/login</con:endpoint>
+                    <con:request>{"username":"admin","password":"admin123"}</con:request>
+                    <con:parameters/>
+                </con:request>
+            </con:method>
+        </con:resource>
+    </con:interface>
+
+    <con:testSuite id="pukio-test-suite" name="TestSuite - Auth">
+        <con:settings/>
+        <con:runType>SEQUENTIAL</con:runType>
+
+        <!-- ===================== CASO 1: LOGIN EXITOSO ===================== -->
+        <con:testCase id="tc-login-exitoso" failOnError="true" name="Login exitoso" searchProperties="true">
+            <con:settings/>
+            <con:testStep type="restrequest" name="POST Login (admin/admin123)" id="ts-login-ok">
+                <con:settings/>
+                <con:config service="Pukio REST API" resourcePath="/auth/login" methodName="POST"
+                    xsi:type="con:RestRequestStep" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+                    <con:restRequest name="POST Login (admin/admin123)" method="POST"
+                        mediaType="application/json">
+                        <con:settings/>
+                        <con:endpoint>http://localhost:8080/backend/api/auth/login</con:endpoint>
+                        <con:request>{"username":"admin","password":"admin123"}</con:request>
+
+                        <!-- Assertion 1: el servidor debe responder HTTP 200 -->
+                        <con:assertion type="Valid HTTP Status Codes" id="assert-status-200">
+                            <con:configuration>
+                                <codes>200</codes>
+                            </con:configuration>
+                            <con:name>Status code == 200</con:name>
+                        </con:assertion>
+
+                        <!-- Assertion 2: el JSON de respuesta debe traer "rol":"ADMIN" -->
+                        <con:assertion type="JsonPath Match" id="assert-rol-admin">
+                            <con:configuration>
+                                <path><![CDATA[$.rol]]></path>
+                                <content><![CDATA[ADMIN]]></content>
+                            </con:configuration>
+                            <con:name>Campo rol == ADMIN</con:name>
+                        </con:assertion>
+
+                        <con:parameters/>
+                    </con:restRequest>
+                </con:config>
+            </con:testStep>
+        </con:testCase>
+
+        <!-- ===================== CASO 2: LOGIN FALLIDO ===================== -->
+        <con:testCase id="tc-login-fallido" failOnError="true" name="Login fallido" searchProperties="true">
+            <con:settings/>
+            <con:testStep type="restrequest" name="POST Login (credenciales invalidas)" id="ts-login-fail">
+                <con:settings/>
+                <con:config service="Pukio REST API" resourcePath="/auth/login" methodName="POST"
+                    xsi:type="con:RestRequestStep" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+                    <con:restRequest name="POST Login (credenciales invalidas)" method="POST"
+                        mediaType="application/json">
+                        <con:settings/>
+                        <con:endpoint>http://localhost:8080/backend/api/auth/login</con:endpoint>
+                        <con:request>{"username":"admin","password":"password_incorrecto"}</con:request>
+
+                        <!-- Assertion: el servidor debe responder HTTP 401 (no autorizado) -->
+                        <con:assertion type="Valid HTTP Status Codes" id="assert-status-401">
+                            <con:configuration>
+                                <codes>401</codes>
+                            </con:configuration>
+                            <con:name>Status code == 401</con:name>
+                        </con:assertion>
+
+                        <con:parameters/>
+                    </con:restRequest>
+                </con:config>
+            </con:testStep>
+        </con:testCase>
+
+    </con:testSuite>
+
+    <con:properties/>
+</con:soapui-project>
