@@ -17,7 +17,9 @@ public class VentaDAO {
                 String numComp;
 
                 // 1. Registrar cabecera llamando al procedimiento almacenado SP_REGISTRAR_VENTA
-                String sqlCall = "{call SP_REGISTRAR_VENTA(?,?,?,?,?,?,?,?,?,?)}";
+                //    El parametro p_id_sede (posicion 4) puede ir NULL: en ese caso el SP
+                //    deriva la sede desde el usuario (USUARIOS.ID_SEDE) de forma automatica.
+                String sqlCall = "{call SP_REGISTRAR_VENTA(?,?,?,?,?,?,?,?,?,?,?)}";
                 try (CallableStatement cstmt = conn.prepareCall(sqlCall)) {
                     cstmt.setString(1, v.getTipoComprobante());
                     if (v.getIdCliente() > 0) {
@@ -26,16 +28,21 @@ public class VentaDAO {
                         cstmt.setNull(2, Types.NUMERIC);
                     }
                     cstmt.setInt(3, v.getIdUsuario());
-                    cstmt.setDouble(4, v.getSubtotal());
-                    cstmt.setDouble(5, v.getIgv());
-                    cstmt.setDouble(6, v.getDescuento());
-                    cstmt.setDouble(7, v.getTotal());
-                    cstmt.setString(8, v.getMetodoPago());
-                    cstmt.registerOutParameter(9, Types.NUMERIC);
-                    cstmt.registerOutParameter(10, Types.VARCHAR);
+                    if (v.getIdSede() > 0) {
+                        cstmt.setInt(4, v.getIdSede());
+                    } else {
+                        cstmt.setNull(4, Types.NUMERIC);
+                    }
+                    cstmt.setDouble(5, v.getSubtotal());
+                    cstmt.setDouble(6, v.getIgv());
+                    cstmt.setDouble(7, v.getDescuento());
+                    cstmt.setDouble(8, v.getTotal());
+                    cstmt.setString(9, v.getMetodoPago());
+                    cstmt.registerOutParameter(10, Types.NUMERIC);
+                    cstmt.registerOutParameter(11, Types.VARCHAR);
                     cstmt.execute();
-                    idVenta = cstmt.getInt(9);
-                    numComp = cstmt.getString(10);
+                    idVenta = cstmt.getInt(10);
+                    numComp = cstmt.getString(11);
                 }
 
                 v.setIdVenta(idVenta);
@@ -70,10 +77,12 @@ public class VentaDAO {
 
     public List<Venta> listarPorFecha(Date desde, Date hasta) throws SQLException {
         List<Venta> lista = new ArrayList<>();
-        String sql = "SELECT V.*, C.NOMBRE AS NOMBRE_CLIENTE, U.NOMBRE AS NOMBRE_USUARIO " +
+        String sql = "SELECT V.*, C.NOMBRE AS NOMBRE_CLIENTE, U.NOMBRE AS NOMBRE_USUARIO, " +
+                     "S.NOMBRE AS NOMBRE_SEDE " +
                      "FROM VENTAS V " +
-                     "LEFT JOIN CLIENTES C ON C.ID_CLIENTE=V.ID_CLIENTE " +
-                     "JOIN USUARIOS U ON U.ID_USUARIO=V.ID_USUARIO " +
+                     "INNER JOIN USUARIOS U ON U.ID_USUARIO = V.ID_USUARIO " +
+                     "LEFT JOIN  CLIENTES C ON C.ID_CLIENTE = V.ID_CLIENTE " +
+                     "LEFT JOIN  SEDES    S ON S.ID_SEDE    = V.ID_SEDE " +
                      "WHERE TRUNC(V.FECHA_VENTA) BETWEEN ? AND ? ORDER BY V.FECHA_VENTA DESC";
         try (Connection conn = ConexionDB.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -133,6 +142,8 @@ public class VentaDAO {
         v.setIdUsuario(rs.getInt("ID_USUARIO"));
         v.setNombreUsuario(rs.getString("NOMBRE_USUARIO"));
         v.setNombreCajero(rs.getString("NOMBRE_USUARIO"));
+        v.setIdSede(rs.getInt("ID_SEDE"));
+        try { v.setNombreSede(rs.getString("NOMBRE_SEDE")); } catch (SQLException ignore) { /* columna opcional */ }
         v.setFechaVenta(rs.getDate("FECHA_VENTA"));
         v.setSubtotal(rs.getDouble("SUBTOTAL"));
         v.setIgv(rs.getDouble("IGV"));

@@ -6,6 +6,7 @@ public class Producto {
     private int      idProducto;
     private String   codigo;
     private String   nombre;
+    private String   marca;
     private String   descripcion;
     private double   precioCompra;
     private double   precioVenta;
@@ -27,6 +28,8 @@ public class Producto {
     public void    setCodigo(String v)       { this.codigo = v; }
     public String  getNombre()               { return nombre; }
     public void    setNombre(String v)       { this.nombre = v; }
+    public String  getMarca()                { return marca; }
+    public void    setMarca(String v)        { this.marca = v; }
     public String  getDescripcion()          { return descripcion; }
     public void    setDescripcion(String v)  { this.descripcion = v; }
     public double  getPrecioCompra()         { return precioCompra; }

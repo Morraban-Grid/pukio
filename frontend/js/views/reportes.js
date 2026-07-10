@@ -46,20 +46,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         });
     }
-
-    // Exportar CSV del rango de fechas actual (RF-48)
-    const btnExportarCsv = document.getElementById('btn-exportar-csv');
-    if (btnExportarCsv) {
-        btnExportarCsv.addEventListener('click', () => {
-            const desde = document.getElementById('filter-desde').value;
-            const hasta = document.getElementById('filter-hasta').value;
-            if (!desde || !hasta) {
-                showToast('Seleccione un rango de fechas antes de exportar.', 'warning');
-                return;
-            }
-            VentaService.exportarCsv(desde, hasta);
-        });
-    }
 });
 
 function establecerFechasPorDefecto() {

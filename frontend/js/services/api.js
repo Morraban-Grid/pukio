@@ -17,12 +17,12 @@ const MOCK_DATA_DEFAULTS = {
         { idProveedor: 2, ruc: '20504030201', nombre: 'Corporación Mayorista Beta', contacto: 'Sara Gómez', telefono: '955444333', correo: 'contacto@beta.pe', direccion: 'Jr. Comercio 789', activo: 1 }
     ],
     productos: [
-        { idProducto: 1, codigo: '7750123456789', nombre: 'Coca Cola Personal 500ml', descripcion: 'Bebida gasificada de extractos vegetales', precioCompra: 1.80, precioVenta: 2.50, stock: 45, stockMinimo: 10, idCategoria: 1, idProveedor: 1, activo: 1, fechaRegistro: new Date().toISOString() },
-        { idProducto: 2, codigo: '7750123456790', nombre: 'Inca Kola 1.5L', descripcion: 'Bebida gasificada sabor original', precioCompra: 3.50, precioVenta: 5.20, stock: 22, stockMinimo: 8, idCategoria: 1, idProveedor: 1, activo: 1, fechaRegistro: new Date().toISOString() },
-        { idProducto: 3, codigo: '7750234567890', nombre: 'Galletas Soda Field Paquete', descripcion: 'Galleta de soda clásica salada', precioCompra: 0.40, precioVenta: 0.80, stock: 120, stockMinimo: 15, idCategoria: 2, idProveedor: 2, activo: 1, fechaRegistro: new Date().toISOString() },
-        { idProducto: 4, codigo: '7750234567891', nombre: 'Papas Lays Clásicas 80g', descripcion: 'Papas fritas hojuelas crujientes', precioCompra: 1.50, precioVenta: 2.80, stock: 4, stockMinimo: 8, idCategoria: 2, idProveedor: 2, activo: 1, fechaRegistro: new Date().toISOString() }, // Bajo Stock
-        { idProducto: 5, codigo: '7750345678901', nombre: 'Arroz Costeño Familiar 1kg', descripcion: 'Arroz extra seleccionado', precioCompra: 3.20, precioVenta: 4.50, stock: 3, stockMinimo: 10, idCategoria: 3, idProveedor: 1, activo: 1, fechaRegistro: new Date().toISOString() }, // Bajo Stock
-        { idProducto: 6, codigo: '7750345678902', nombre: 'Fideos Don Vittorio Spaguetti 1kg', descripcion: 'Fideos de sémola de trigo duro', precioCompra: 2.10, precioVenta: 3.20, stock: 40, stockMinimo: 10, idCategoria: 3, idProveedor: 1, activo: 1, fechaRegistro: new Date().toISOString() }
+        { idProducto: 1, codigo: '7750123456789', nombre: 'Coca Cola Personal 500ml', marca: 'Coca Cola', descripcion: 'Bebida gasificada de extractos vegetales', precioCompra: 1.80, precioVenta: 2.50, stock: 45, stockMinimo: 10, idCategoria: 1, idProveedor: 1, activo: 1, fechaRegistro: new Date().toISOString() },
+        { idProducto: 2, codigo: '7750123456790', nombre: 'Inca Kola 1.5L', marca: 'Inca Kola', descripcion: 'Bebida gasificada sabor original', precioCompra: 3.50, precioVenta: 5.20, stock: 22, stockMinimo: 8, idCategoria: 1, idProveedor: 1, activo: 1, fechaRegistro: new Date().toISOString() },
+        { idProducto: 3, codigo: '7750234567890', nombre: 'Galletas Soda Field Paquete', marca: 'Field', descripcion: 'Galleta de soda clásica salada', precioCompra: 0.40, precioVenta: 0.80, stock: 120, stockMinimo: 15, idCategoria: 2, idProveedor: 2, activo: 1, fechaRegistro: new Date().toISOString() },
+        { idProducto: 4, codigo: '7750234567891', nombre: 'Papas Lays Clásicas 80g', marca: 'Lays', descripcion: 'Papas fritas hojuelas crujientes', precioCompra: 1.50, precioVenta: 2.80, stock: 4, stockMinimo: 8, idCategoria: 2, idProveedor: 2, activo: 1, fechaRegistro: new Date().toISOString() }, // Bajo Stock
+        { idProducto: 5, codigo: '7750345678901', nombre: 'Arroz Costeño Familiar 1kg', marca: 'Costeño', descripcion: 'Arroz extra seleccionado', precioCompra: 3.20, precioVenta: 4.50, stock: 3, stockMinimo: 10, idCategoria: 3, idProveedor: 1, activo: 1, fechaRegistro: new Date().toISOString() }, // Bajo Stock
+        { idProducto: 6, codigo: '7750345678902', nombre: 'Fideos Don Vittorio Spaguetti 1kg', marca: 'Don Vittorio', descripcion: 'Fideos de sémola de trigo duro', precioCompra: 2.10, precioVenta: 3.20, stock: 40, stockMinimo: 10, idCategoria: 3, idProveedor: 1, activo: 1, fechaRegistro: new Date().toISOString() }
     ],
     clientes: [
         { idCliente: 1, tipoDoc: 'DNI', numeroDoc: '00000000', nombre: 'Clientes Varios', telefono: '', correo: '', direccion: '', activo: 1 },
@@ -424,11 +424,6 @@ async function handleMockRequest(method, url, data = null) {
             .slice(0, limit);
     }
     
-    if (path === 'dwh/procesar' && method === 'POST') {
-        // En modo mock, simplemente indicamos éxito (los datos ya están en localStorage)
-        return { success: true, rowsDwh: 0, rowsOlap: 0, message: 'DataWarehouse y Cubo OLAP actualizados (modo simulación).' };
-    }
-
     if (path === 'dwh/crosstab' && method === 'GET') {
         const ventas = db.get('ventas');
         const categorias = db.get('categorias');
@@ -479,48 +474,7 @@ async function handleMockRequest(method, url, data = null) {
             return a.categoria.localeCompare(b.categoria);
         });
     }
-
-    // ----------------------------------------------------
-    // USUARIOS (solo ADMIN — RF-51, RF-52, RF-53)
-    // ----------------------------------------------------
-    if (path === 'usuarios') {
-        const usuarios = db.get('usuarios');
-        if (method === 'GET') {
-            return usuarios.map(({ password: _, ...u }) => u);
-        }
-        if (method === 'POST') {
-            const existe = usuarios.find(u => u.username === data.username);
-            if (existe) throw new Error('El nombre de usuario ya existe. Elija otro.');
-            const nuevo = {
-                idUsuario: Date.now(),
-                username:  data.username,
-                nombre:    data.nombre,
-                rol:       data.rol || 'CAJERO',
-                password:  data.password,
-                activo:    1
-            };
-            usuarios.push(nuevo);
-            db.set('usuarios', usuarios);
-            return { success: true, message: 'Usuario registrado correctamente.' };
-        }
-        if (method === 'PUT') {
-            const idx = usuarios.findIndex(u => u.idUsuario === data.idUsuario);
-            if (idx === -1) throw new Error('Usuario no encontrado.');
-            usuarios[idx] = { ...usuarios[idx], nombre: data.nombre, rol: data.rol, activo: data.activo ? 1 : 0 };
-            db.set('usuarios', usuarios);
-            return { success: true, message: 'Usuario actualizado correctamente.' };
-        }
-    }
-
-    if (path === 'usuarios/password' && method === 'PUT') {
-        const usuarios = db.get('usuarios');
-        const idx = usuarios.findIndex(u => u.idUsuario === data.idUsuario);
-        if (idx === -1) throw new Error('Usuario no encontrado.');
-        usuarios[idx].password = data.password;
-        db.set('usuarios', usuarios);
-        return { success: true, message: 'Contraseña actualizada correctamente.' };
-    }
-
+    
     throw new Error(`Endpoint no soportado en modo simulación: ${method} ${path}`);
 }
 
@@ -562,15 +516,11 @@ const API = {
         const responseData = await response.json().catch(() => null);
         
         if (!response.ok) {
-            const errorMsg = (responseData && (responseData.error || responseData.message)) || `Error HTTP ${response.status}: ${response.statusText}`;
-            if (response.status === 401) {
-                // Sesión expirada: limpiar sesión y redirigir al login
+            const errorMsg = (responseData && responseData.message) || `Error HTTP ${response.status}: ${response.statusText}`;
+            if (response.status === 401 || response.status === 403) {
+                // Limpiar sesión expirada
                 localStorage.removeItem('pukio_sesion');
                 window.location.href = '/frontend/index.html';
-            }
-            if (response.status === 403) {
-                // Acceso denegado por rol insuficiente: lanzar error descriptivo sin redirigir
-                throw new Error(errorMsg || 'Acceso denegado. Se requiere rol ADMIN para esta operación.');
             }
             throw new Error(errorMsg);
         }

@@ -68,14 +68,6 @@
                         <span>Reportes y OLAP</span>
                     </a>
                 </li>
-                <li class="menu-item menu-item-usuarios">
-                    <a href="usuarios.html">
-                        <span class="menu-icon">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"></circle><path d="M20 21a8 8 0 1 0-16 0"></path></svg>
-                        </span>
-                        <span>Usuarios</span>
-                    </a>
-                </li>
             </ul>
             
             <div class="sidebar-footer">
@@ -126,6 +118,7 @@
                             <tr>
                                 <th>Código</th>
                                 <th>Nombre</th>
+                                <th>Marca</th>
                                 <th>Descripción</th>
                                 <th>P. Compra</th>
                                 <th>P. Venta</th>
@@ -138,7 +131,7 @@
                         </thead>
                         <tbody>
                             <tr>
-                                <td colspan="10" style="text-align: center; color: var(--text-muted); padding: 40px;">
+                                <td colspan="11" style="text-align: center; color: var(--text-muted); padding: 40px;">
                                     Cargando listado de productos...
                                 </td>
                             </tr>
@@ -169,6 +162,11 @@
                     <div class="form-group" style="grid-column: span 2;">
                         <label for="prod-nombre" class="form-label">Nombre del Producto *</label>
                         <input type="text" id="prod-nombre" class="form-input" placeholder="Ej. Coca Cola 1.5L" required>
+                    </div>
+                    
+                    <div class="form-group" style="grid-column: span 2;">
+                        <label for="prod-marca" class="form-label">Marca</label>
+                        <input type="text" id="prod-marca" class="form-input" placeholder="Ej. Coca Cola">
                     </div>
                     
                     <div class="form-group" style="grid-column: span 2;">

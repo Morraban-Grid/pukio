@@ -60,20 +60,21 @@ public class ProductoDAO {
     }
 
     public void insertar(Producto p) throws SQLException {
-        String sql = "INSERT INTO PRODUCTOS(CODIGO,NOMBRE,DESCRIPCION,PRECIO_COMPRA,PRECIO_VENTA," +
-                     "STOCK,STOCK_MINIMO,ID_CATEGORIA,ID_PROVEEDOR) VALUES(?,?,?,?,?,?,?,?,?)";
+        String sql = "INSERT INTO PRODUCTOS(CODIGO,NOMBRE,MARCA,DESCRIPCION,PRECIO_COMPRA,PRECIO_VENTA," +
+                     "STOCK,STOCK_MINIMO,ID_CATEGORIA,ID_PROVEEDOR) VALUES(?,?,?,?,?,?,?,?,?,?)";
         try (Connection conn = ConexionDB.getConnection()) {
             conn.setAutoCommit(false);
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
                 ps.setString(1, p.getCodigo().toUpperCase());
                 ps.setString(2, p.getNombre());
-                ps.setString(3, p.getDescripcion());
-                ps.setDouble(4, p.getPrecioCompra());
-                ps.setDouble(5, p.getPrecioVenta());
-                ps.setInt(6, p.getStock());
-                ps.setInt(7, p.getStockMinimo());
-                if (p.getIdCategoria() > 0) ps.setInt(8, p.getIdCategoria()); else ps.setNull(8, Types.NUMERIC);
-                if (p.getIdProveedor() > 0) ps.setInt(9, p.getIdProveedor()); else ps.setNull(9, Types.NUMERIC);
+                ps.setString(3, p.getMarca());
+                ps.setString(4, p.getDescripcion());
+                ps.setDouble(5, p.getPrecioCompra());
+                ps.setDouble(6, p.getPrecioVenta());
+                ps.setInt(7, p.getStock());
+                ps.setInt(8, p.getStockMinimo());
+                if (p.getIdCategoria() > 0) ps.setInt(9, p.getIdCategoria()); else ps.setNull(9, Types.NUMERIC);
+                if (p.getIdProveedor() > 0) ps.setInt(10, p.getIdProveedor()); else ps.setNull(10, Types.NUMERIC);
                 ps.executeUpdate();
                 conn.commit();
             } catch (SQLException e) {
@@ -84,7 +85,7 @@ public class ProductoDAO {
     }
 
     public void actualizar(Producto p) throws SQLException {
-        String sql = "UPDATE PRODUCTOS SET CODIGO=?,NOMBRE=?,DESCRIPCION=?,PRECIO_COMPRA=?," +
+        String sql = "UPDATE PRODUCTOS SET CODIGO=?,NOMBRE=?,MARCA=?,DESCRIPCION=?,PRECIO_COMPRA=?," +
                      "PRECIO_VENTA=?,STOCK=?,STOCK_MINIMO=?,ID_CATEGORIA=?,ID_PROVEEDOR=? " +
                      "WHERE ID_PRODUCTO=?";
         try (Connection conn = ConexionDB.getConnection()) {
@@ -92,14 +93,15 @@ public class ProductoDAO {
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
                 ps.setString(1, p.getCodigo().toUpperCase());
                 ps.setString(2, p.getNombre());
-                ps.setString(3, p.getDescripcion());
-                ps.setDouble(4, p.getPrecioCompra());
-                ps.setDouble(5, p.getPrecioVenta());
-                ps.setInt(6, p.getStock());
-                ps.setInt(7, p.getStockMinimo());
-                if (p.getIdCategoria() > 0) ps.setInt(8, p.getIdCategoria()); else ps.setNull(8, Types.NUMERIC);
-                if (p.getIdProveedor() > 0) ps.setInt(9, p.getIdProveedor()); else ps.setNull(9, Types.NUMERIC);
-                ps.setInt(10, p.getIdProducto());
+                ps.setString(3, p.getMarca());
+                ps.setString(4, p.getDescripcion());
+                ps.setDouble(5, p.getPrecioCompra());
+                ps.setDouble(6, p.getPrecioVenta());
+                ps.setInt(7, p.getStock());
+                ps.setInt(8, p.getStockMinimo());
+                if (p.getIdCategoria() > 0) ps.setInt(9, p.getIdCategoria()); else ps.setNull(9, Types.NUMERIC);
+                if (p.getIdProveedor() > 0) ps.setInt(10, p.getIdProveedor()); else ps.setNull(10, Types.NUMERIC);
+                ps.setInt(11, p.getIdProducto());
                 ps.executeUpdate();
                 conn.commit();
             } catch (SQLException e) {
@@ -145,6 +147,7 @@ public class ProductoDAO {
         p.setIdProducto(rs.getInt("ID_PRODUCTO"));
         p.setCodigo(rs.getString("CODIGO"));
         p.setNombre(rs.getString("NOMBRE"));
+        p.setMarca(rs.getString("MARCA"));
         p.setDescripcion(rs.getString("DESCRIPCION"));
         p.setPrecioCompra(rs.getDouble("PRECIO_COMPRA"));
         p.setPrecioVenta(rs.getDouble("PRECIO_VENTA"));

@@ -22,6 +22,10 @@
 | RF-BD-12 | Como **administrador de base de datos**, quiero que el borrado de registros de catálogo (productos, clientes, proveedores) sea lógico (`ACTIVO=0`) y no físico, para preservar la integridad referencial del historial de ventas. |
 | RF-BD-13 | Como **administrador de base de datos**, quiero scripts de aprovisionamiento y desmontaje idempotentes (`00_crear_usuario.sql`, `99_eliminar_todo.sql`), para poder recrear el entorno de base de datos de forma reproducible durante el desarrollo. |
 | RF-BD-14 | Como **administrador de seguridad**, quiero que las contraseñas de usuario se almacenen únicamente como hash BCrypt en `PASSWORD_HASH`, para que la base de datos nunca contenga contraseñas en texto plano. |
+| RF-BD-15 | Como **administrador de una cadena de bodegas**, quiero que el modelo soporte **múltiples sedes/tiendas** mediante una tabla ligera `SEDES` (con ubicación, distrito, provincia, departamento y código postal), para operar el negocio en varios locales sin duplicar el esquema. |
+| RF-BD-16 | Como **administrador multi-tienda**, quiero que cada `USUARIO` y cada `VENTA` estén asociados a una `SEDE` (`ID_SEDE`), para saber en qué local trabaja cada cajero y en qué local se generó cada venta. |
+| RF-BD-17 | Como **administrador de catálogo**, quiero que cada `PRODUCTO` registre su **`MARCA`** (`VARCHAR2`), para poder filtrar, agrupar y analizar el inventario y las ventas por marca comercial. |
+| RF-BD-18 | Como **gerente**, quiero que un **job nocturno automático** (`JOB_RESUMEN_DIARIO`, 02:00 a.m. vía `DBMS_SCHEDULER`) consolide por sede el dinero recaudado, los gastos (costo de mercadería vendida), el balance del día y la alerta de stock en la tabla `RPT_RESUMEN_DIARIO`, para disponer de reportes ejecutivos sin recalcular en horario de atención. |
 
 ---
 
@@ -32,6 +36,7 @@ El siguiente diagrama representa las entidades del esquema transaccional `PUKIO_
 ```mermaid
 graph LR
     %% ENTIDADES (rectángulos)
+    SEDE["SEDE"]
     USUARIO["USUARIO"]
     CLIENTE["CLIENTE"]
     PRODUCTO["PRODUCTO"]
@@ -46,6 +51,17 @@ graph LR
     R_CONTIENE{{"CONTIENE"}}
     R_PERTENECE{{"PERTENECE_A"}}
     R_SUMINISTRA{{"ES_SUMINISTRADO_POR"}}
+    R_EMPLEA{{"EMPLEA"}}
+    R_OPERA{{"SE_OPERA_EN"}}
+
+    %% ATRIBUTOS DE SEDE (óvalos)
+    S_PK(["ID_SEDE [PK]"]) --- SEDE
+    S_cod(["CODIGO"]) --- SEDE
+    S_nom(["NOMBRE"]) --- SEDE
+    S_dist(["DISTRITO"]) --- SEDE
+    S_prov(["PROVINCIA"]) --- SEDE
+    S_dep(["DEPARTAMENTO"]) --- SEDE
+    S_cp(["CODIGO_POSTAL"]) --- SEDE
 
     %% ATRIBUTOS DE USUARIO (óvalos)
     U_PK(["ID_USUARIO [PK]"]) --- USUARIO
@@ -67,6 +83,7 @@ graph LR
     P_PK(["ID_PRODUCTO [PK]"]) --- PRODUCTO
     P_cod(["CODIGO"]) --- PRODUCTO
     P_nom(["NOMBRE"]) --- PRODUCTO
+    P_marca(["MARCA"]) --- PRODUCTO
     P_pc(["PRECIO_COMPRA"]) --- PRODUCTO
     P_pv(["PRECIO_VENTA"]) --- PRODUCTO
     P_st(["STOCK"]) --- PRODUCTO
@@ -98,6 +115,10 @@ graph LR
     D_sub(["SUBTOTAL"]) --- DETALLE
 
     %% CONEXIONES ENTIDAD-RELACION
+    SEDE --- R_EMPLEA
+    R_EMPLEA --- USUARIO
+    SEDE --- R_OPERA
+    R_OPERA --- VENTA
     USUARIO --- R_REGISTRA
     R_REGISTRA --- VENTA
     CLIENTE --- R_REALIZA
@@ -112,6 +133,10 @@ graph LR
     PRODUCTO -. "CLASIFICADO_EN (1,N):(1,1)" .- CATEGORIA
 
     %% Cardinalidades (anotadas como etiquetas)
+    SEDE -. "1" .- R_EMPLEA
+    R_EMPLEA -. "N" .- USUARIO
+    SEDE -. "1" .- R_OPERA
+    R_OPERA -. "N" .- VENTA
     USUARIO -. "1" .- R_REGISTRA
     R_REGISTRA -. "N" .- VENTA
     CLIENTE -. "1" .- R_REALIZA
@@ -126,6 +151,8 @@ graph LR
 
 **Lectura de cardinalidades:**
 
+- Una `SEDE` **EMPLEA** muchos `USUARIO` (1:N) — cada cajero/admin trabaja opcionalmente en una sede.
+- Una `SEDE` **SE_OPERA_EN** muchas `VENTA` (1:N) — cada venta se genera en una sede (derivada del cajero si no se informa).
 - Un `USUARIO` (cajero/admin) **REGISTRA** muchas `VENTA` (1:N) — una venta es registrada por exactamente un usuario.
 - Un `CLIENTE` **REALIZA** muchas `VENTA` (1:N) — una venta pertenece opcionalmente a un cliente (puede ser el cliente genérico).
 - Una `VENTA` **CONTIENE** muchos `DETALLE_VENTA` (1:N) — la entidad `DETALLE_VENTA` es una entidad **débil/asociativa**, no existe sin una `VENTA`.
@@ -139,12 +166,26 @@ graph LR
 
 ```mermaid
 erDiagram
+    SEDES {
+        NUMBER ID_SEDE PK
+        VARCHAR2 CODIGO UK
+        VARCHAR2 NOMBRE
+        VARCHAR2 DIRECCION
+        VARCHAR2 DISTRITO
+        VARCHAR2 PROVINCIA
+        VARCHAR2 DEPARTAMENTO
+        VARCHAR2 CODIGO_POSTAL
+        VARCHAR2 TELEFONO
+        NUMBER ACTIVO
+    }
+
     USUARIOS {
         NUMBER ID_USUARIO PK
         VARCHAR2 USERNAME UK
         VARCHAR2 PASSWORD_HASH
         VARCHAR2 NOMBRE
         VARCHAR2 ROL
+        NUMBER ID_SEDE FK
         NUMBER ACTIVO
         DATE FECHA_CREACION
     }
@@ -171,6 +212,7 @@ erDiagram
         NUMBER ID_PRODUCTO PK
         VARCHAR2 CODIGO UK
         VARCHAR2 NOMBRE
+        VARCHAR2 MARCA
         VARCHAR2 DESCRIPCION
         NUMBER PRECIO_COMPRA
         NUMBER PRECIO_VENTA
@@ -200,6 +242,7 @@ erDiagram
         VARCHAR2 TIPO_COMPROBANTE
         NUMBER ID_CLIENTE FK
         NUMBER ID_USUARIO FK
+        NUMBER ID_SEDE FK
         DATE FECHA_VENTA
         NUMBER SUBTOTAL
         NUMBER IGV
@@ -219,6 +262,8 @@ erDiagram
         NUMBER SUBTOTAL
     }
 
+    SEDES       ||--o{ USUARIOS      : "emplea"
+    SEDES       ||--o{ VENTAS        : "registra_en"
     CATEGORIAS  ||--o{ PRODUCTOS      : "clasifica"
     PROVEEDORES ||--o{ PRODUCTOS      : "suministra"
     CLIENTES    ||--o{ VENTAS         : "realiza"
@@ -226,6 +271,11 @@ erDiagram
     VENTAS      ||--|{ DETALLE_VENTA  : "contiene"
     PRODUCTOS   ||--o{ DETALLE_VENTA  : "es_vendido_en"
 ```
+
+**Notas sobre las cardinalidades pata de gallo:**
+
+- `SEDES ||--o{ USUARIOS`: una sede emplea cero o muchos usuarios; cada usuario pertenece opcionalmente a una sede (`USUARIOS.ID_SEDE` nullable).
+- `SEDES ||--o{ VENTAS`: una sede concentra cero o muchas ventas; cada venta se genera en una sede (`VENTAS.ID_SEDE`, derivada del cajero si no se informa).
 
 **Notas sobre las cardinalidades pata de gallo:**
 
@@ -244,10 +294,11 @@ erDiagram
 
 | Tabla | 1FN | 2FN | 3FN | Observación |
 |---|---|---|---|---|
-| `USUARIOS` | ✅ | ✅ | ✅ | Clave simple (`ID_USUARIO`), todos los atributos dependen solo de la PK. Sin atributos derivados. |
+| `SEDES` | ✅ | ✅ | ✅ | Clave simple (`ID_SEDE`); atributos de ubicación (`DISTRITO`, `PROVINCIA`, `DEPARTAMENTO`, `CODIGO_POSTAL`) son atómicos y dependen solo de la PK. |
+| `USUARIOS` | ✅ | ✅ | ✅ | Clave simple (`ID_USUARIO`); `ID_SEDE` es solo una FK, no introduce dependencia transitiva. Sin atributos derivados. |
 | `CATEGORIAS` | ✅ | ✅ | ✅ | Igual razonamiento; `NOMBRE` es además `UNIQUE`. |
 | `PROVEEDORES` | ✅ | ✅ | ✅ | Clave simple, sin dependencias transitivas. |
-| `PRODUCTOS` | ✅ | ✅ | ✅ | Almacena únicamente las **claves foráneas** `ID_CATEGORIA` e `ID_PROVEEDOR`, no los nombres de la categoría/proveedor. No hay dependencia transitiva en la tabla física. |
+| `PRODUCTOS` | ✅ | ✅ | ✅ | `MARCA` es un atributo atómico dependiente solo de la PK (`ID_PRODUCTO`); no genera dependencia transitiva. Almacena únicamente las **claves foráneas** `ID_CATEGORIA` e `ID_PROVEEDOR`, no los nombres. No hay dependencia transitiva en la tabla física. |
 | `CLIENTES` | ✅ | ✅ | ✅ | Clave simple, atributos atómicos. |
 | `VENTAS` | ✅ | ✅ | ✅ | `SUBTOTAL`, `IGV` y `TOTAL` son **derivados** (calculables a partir de `DETALLE_VENTA`), pero se materializan deliberadamente como una decisión de diseño (snapshot histórico e inmutable del importe cobrado), no como una falla de normalización: si cambiara el precio de un producto después de la venta, el comprobante histórico no debe cambiar. |
 | `DETALLE_VENTA` | ✅ | ✅ | ✅ | `SUBTOTAL` por línea es igualmente un snapshot derivado y justificado (histórico de precio al momento de la venta). La clave es simple (`ID_DETALLE`), por lo que no hay dependencias parciales posibles. |
@@ -277,6 +328,7 @@ Dado que `PUKIO_DB` ya cumple 3FN, la recomendación no es "llevarlo a 3FN" sino
 ```mermaid
 graph TB
     subgraph Maestras["Entidades Maestras (catálogos, baja frecuencia de cambio)"]
+        M0["SEDES"]
         M1["USUARIOS"]
         M2["CATEGORIAS"]
         M3["PROVEEDORES"]
@@ -299,6 +351,8 @@ graph TB
 
     M2 -.-> M4
     M3 -.-> M4
+    M0 --> M1
+    M0 --> T1
     M5 --> T1
     M1 --> T1
     T1 --> A1
@@ -309,65 +363,76 @@ graph TB
 
 | Tipo | Entidades | Justificación |
 |---|---|---|
-| **Maestras** | `USUARIOS`, `CATEGORIAS`, `PROVEEDORES`, `PRODUCTOS`, `CLIENTES` | Representan los objetos de negocio relativamente estables: personas, catálogos y configuración. Cambian con baja frecuencia (altas/ediciones puntuales) y son referenciadas por las entidades transaccionales. `PRODUCTOS`, aunque tiene atributos mutables (`STOCK`), se clasifica como maestra porque su identidad y atributos descriptivos son estables; el stock es un atributo de estado, no la razón de ser de la entidad. |
+| **Maestras** | `SEDES`, `USUARIOS`, `CATEGORIAS`, `PROVEEDORES`, `PRODUCTOS`, `CLIENTES` | Representan los objetos de negocio relativamente estables: locales, personas, catálogos y configuración. `SEDES` es una entidad maestra ligera que habilita la operación **multi-tienda**: agrupa usuarios y ventas por local sin duplicar el resto del esquema. Cambian con baja frecuencia y son referenciadas por las entidades transaccionales. `PRODUCTOS`, aunque tiene atributos mutables (`STOCK`), se clasifica como maestra porque su identidad y atributos descriptivos (incluida `MARCA`) son estables; el stock es un atributo de estado, no la razón de ser de la entidad. |
 | **Transaccionales** | `VENTAS` | Registra eventos de negocio con alta frecuencia de inserción (cada venta del POS genera un registro), marca temporal propia (`FECHA_VENTA`) y nunca se actualiza tras su creación (salvo cambio de `ESTADO`). |
 | **Asociativas / de Relación** | `DETALLE_VENTA` | Resuelve la relación N:M conceptual entre `VENTAS` y `PRODUCTOS` (una venta tiene varios productos, un producto aparece en varias ventas), agregando atributos propios de la intersección (`CANTIDAD`, `PRECIO_UNIT`, `SUBTOTAL`). Es además una **entidad débil**, dependiente de `VENTAS` para existir. |
 | **Analíticas (DWH)** | `DWH_VENTAS`, `CROSSTAB_VENTAS` | No forman parte del modelo transaccional; son el resultado de un proceso ETL/ELT sobre las entidades anteriores, optimizadas para consulta agregada y no para escritura operativa. |
 
 ---
 
-## 6. Propuesta de Tabla de Reportes — Generación Nocturna (Job 2:00 a.m.)
+## 6. Reportes Automáticos Nocturnos — Job 2:00 a.m. (Implementado)
 
-### 6.1 Diseño de la tabla de soporte para reportes precalculados
+> **Implementado en `sql/05_reportes_nocturnos.sql`.** El proceso consolida cada noche, **por sede**, los indicadores del día anterior, evitando que el dashboard agregue la tabla `VENTAS` en tiempo real durante el horario de atención.
 
-Se propone una tabla `PUKIO_DWH.RPT_RESUMEN_DIARIO` que consolide, **cada noche**, los indicadores clave del día anterior, evitando que el dashboard y los reportes ejecutivos tengan que agregar la tabla `VENTAS` en tiempo real durante el horario de atención.
+### 6.1 Tabla de reportes precalculados `RPT_RESUMEN_DIARIO`
+
+Almacena una fila por **sede y día**, con el dinero recaudado, los gastos (costo de mercadería vendida), el balance del día y la alerta de stock.
 
 ```sql
 CREATE TABLE PUKIO_DWH.RPT_RESUMEN_DIARIO (
-    ID_RESUMEN          NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    FECHA_REPORTE       DATE            NOT NULL,
-    TOTAL_VENTAS        NUMBER(10)      DEFAULT 0,
-    TOTAL_UNIDADES      NUMBER(12)      DEFAULT 0,
-    TOTAL_INGRESOS      NUMBER(14,2)    DEFAULT 0,
-    TOTAL_IGV           NUMBER(14,2)    DEFAULT 0,
-    TICKET_PROMEDIO     NUMBER(12,2)    DEFAULT 0,
-    PRODUCTO_TOP_ID     NUMBER,
-    PRODUCTO_TOP_NOMBRE VARCHAR2(150),
-    CATEGORIA_TOP       VARCHAR2(80),
-    PRODUCTOS_BAJO_STOCK NUMBER(10)     DEFAULT 0,
-    CLIENTE_NUEVO_COUNT NUMBER(10)      DEFAULT 0,
-    GENERADO_EN         TIMESTAMP       DEFAULT SYSTIMESTAMP,
-    CONSTRAINT UQ_RPT_FECHA UNIQUE (FECHA_REPORTE)
+    ID_RESUMEN           NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    FECHA_REPORTE        DATE            NOT NULL,
+    ID_SEDE              NUMBER,
+    NOMBRE_SEDE          VARCHAR2(120)   DEFAULT 'SIN SEDE' NOT NULL,
+    TOTAL_VENTAS         NUMBER(10)      DEFAULT 0,
+    TOTAL_UNIDADES       NUMBER(12)      DEFAULT 0,
+    TOTAL_INGRESOS       NUMBER(14,2)    DEFAULT 0,   -- dinero total recaudado
+    TOTAL_IGV            NUMBER(14,2)    DEFAULT 0,
+    TOTAL_GASTOS         NUMBER(14,2)    DEFAULT 0,   -- costo de mercadería vendida
+    BALANCE_DIA          NUMBER(14,2)    DEFAULT 0,   -- ingresos - gastos
+    TICKET_PROMEDIO      NUMBER(12,2)    DEFAULT 0,
+    PRODUCTOS_BAJO_STOCK NUMBER(10)      DEFAULT 0,   -- alerta de stock
+    GENERADO_EN          TIMESTAMP       DEFAULT SYSTIMESTAMP,
+    CONSTRAINT UQ_RPT_FECHA_SEDE UNIQUE (FECHA_REPORTE, ID_SEDE)
 );
-
-COMMENT ON TABLE PUKIO_DWH.RPT_RESUMEN_DIARIO IS
-    'Tabla de reportes precalculados, poblada por el job nocturno JOB_RESUMEN_DIARIO a las 02:00 a.m.';
 ```
 
-### 6.2 Procedimiento de carga y `DBMS_SCHEDULER`
+### 6.2 Procedimiento `SP_GENERAR_RESUMEN_DIARIO` y job `DBMS_SCHEDULER`
+
+El procedimiento calcula la **cabecera** (dinero recaudado, IGV, número de ventas) desde `VENTAS` y el **detalle** (unidades y gastos = `PRECIO_COMPRA * CANTIDAD`) desde `DETALLE_VENTA` en dos agregaciones separadas, uniéndolas por sede. Esta separación **evita el doble conteo** del total de cabecera que ocurriría al unir directamente una venta con sus N líneas de detalle.
 
 ```sql
--- Procedimiento que calcula y carga el resumen del día anterior
-CREATE OR REPLACE PROCEDURE PUKIO_DWH.SP_GENERAR_RESUMEN_DIARIO AS
-    v_fecha DATE := TRUNC(SYSDATE) - 1; -- Día anterior (el job corre a las 02:00 a.m.)
+-- (Extracto; ver script completo en sql/05_reportes_nocturnos.sql)
+CREATE OR REPLACE PROCEDURE PUKIO_DWH.SP_GENERAR_RESUMEN_DIARIO (
+    p_fecha IN DATE DEFAULT NULL
+) AS
+    v_fecha DATE := NVL(TRUNC(p_fecha), TRUNC(SYSDATE) - 1);
+    v_bajo_stock NUMBER;
 BEGIN
-    DELETE FROM PUKIO_DWH.RPT_RESUMEN_DIARIO WHERE FECHA_REPORTE = v_fecha;
+    DELETE FROM RPT_RESUMEN_DIARIO WHERE FECHA_REPORTE = v_fecha;
 
-    INSERT INTO PUKIO_DWH.RPT_RESUMEN_DIARIO (
-        FECHA_REPORTE, TOTAL_VENTAS, TOTAL_UNIDADES, TOTAL_INGRESOS,
-        TOTAL_IGV, TICKET_PROMEDIO, PRODUCTOS_BAJO_STOCK
-    )
-    SELECT
-        v_fecha,
-        COUNT(DISTINCT V.ID_VENTA),
-        SUM(DV.CANTIDAD),
-        SUM(DV.SUBTOTAL),
-        MAX(V.IGV),
-        ROUND(SUM(V.TOTAL) / NULLIF(COUNT(DISTINCT V.ID_VENTA), 0), 2),
-        (SELECT COUNT(*) FROM PUKIO_DB.PRODUCTOS WHERE STOCK <= STOCK_MINIMO AND ACTIVO = 1)
-    FROM PUKIO_DB.VENTAS V
-    JOIN PUKIO_DB.DETALLE_VENTA DV ON DV.ID_VENTA = V.ID_VENTA
-    WHERE TRUNC(V.FECHA_VENTA) = v_fecha;
+    SELECT COUNT(*) INTO v_bajo_stock
+    FROM PUKIO_DB.PRODUCTOS WHERE ACTIVO = 1 AND STOCK <= STOCK_MINIMO;
+
+    INSERT INTO RPT_RESUMEN_DIARIO (...)
+    SELECT v_fecha, CAB.ID_SEDE, NVL(S.NOMBRE,'SIN SEDE'),
+           CAB.NUM_VENTAS, NVL(DET.TOTAL_UNIDADES,0),
+           CAB.TOTAL_INGRESOS, CAB.TOTAL_IGV, NVL(DET.TOTAL_GASTOS,0),
+           CAB.TOTAL_INGRESOS - NVL(DET.TOTAL_GASTOS,0),
+           ROUND(CAB.TOTAL_INGRESOS / NULLIF(CAB.NUM_VENTAS,0), 2),
+           v_bajo_stock
+    FROM ( SELECT ID_SEDE, COUNT(*) NUM_VENTAS, SUM(TOTAL) TOTAL_INGRESOS, SUM(IGV) TOTAL_IGV
+           FROM PUKIO_DB.VENTAS
+           WHERE TRUNC(FECHA_VENTA) = v_fecha AND ESTADO = 'COMPLETADA'
+           GROUP BY ID_SEDE ) CAB
+    LEFT JOIN ( SELECT V.ID_SEDE, SUM(DV.CANTIDAD) TOTAL_UNIDADES,
+                       SUM(DV.CANTIDAD * P.PRECIO_COMPRA) TOTAL_GASTOS
+                FROM PUKIO_DB.VENTAS V
+                INNER JOIN PUKIO_DB.DETALLE_VENTA DV ON DV.ID_VENTA = V.ID_VENTA
+                INNER JOIN PUKIO_DB.PRODUCTOS P      ON P.ID_PRODUCTO = DV.ID_PRODUCTO
+                WHERE TRUNC(V.FECHA_VENTA) = v_fecha AND V.ESTADO = 'COMPLETADA'
+                GROUP BY V.ID_SEDE ) DET ON DET.ID_SEDE = CAB.ID_SEDE
+    LEFT JOIN PUKIO_DB.SEDES S ON S.ID_SEDE = CAB.ID_SEDE;
 
     COMMIT;
 EXCEPTION
@@ -377,16 +442,15 @@ EXCEPTION
 END;
 /
 
--- Programación del job nocturno a las 2:00 a.m. (todos los días)
+-- Job nocturno diario a las 02:00 a.m.
 BEGIN
     DBMS_SCHEDULER.CREATE_JOB (
-        job_name        => 'PUKIO_DWH.JOB_RESUMEN_DIARIO',
+        job_name        => 'JOB_RESUMEN_DIARIO',
         job_type        => 'STORED_PROCEDURE',
         job_action      => 'PUKIO_DWH.SP_GENERAR_RESUMEN_DIARIO',
-        start_date      => TRUNC(SYSDATE) + 2/24,   -- hoy a las 02:00 a.m.
+        start_date      => TRUNC(SYSDATE) + 1 + 2/24,
         repeat_interval => 'FREQ=DAILY; BYHOUR=2; BYMINUTE=0; BYSECOND=0',
-        enabled         => TRUE,
-        comments        => 'Genera el resumen diario de ventas para reportes ejecutivos.'
+        enabled         => TRUE
     );
 END;
 /
@@ -399,23 +463,23 @@ sequenceDiagram
     participant Scheduler as DBMS_SCHEDULER
     participant Job as JOB_RESUMEN_DIARIO (02:00 a.m.)
     participant SP as SP_GENERAR_RESUMEN_DIARIO
-    participant OLTP as PUKIO_DB (VENTAS, DETALLE_VENTA, PRODUCTOS)
+    participant OLTP as PUKIO_DB (VENTAS, DETALLE_VENTA, PRODUCTOS, SEDES)
     participant RPT as PUKIO_DWH.RPT_RESUMEN_DIARIO
     participant Dash as Dashboard / Reportes (lectura diurna)
 
     Scheduler->>Job: Dispara a las 02:00 a.m.
     Job->>SP: EXECUTE
-    SP->>OLTP: SELECT agregado del día anterior (JOIN VENTAS+DETALLE_VENTA)
-    SP->>OLTP: SELECT productos con bajo stock
-    SP->>RPT: DELETE (si existe) + INSERT del nuevo resumen
+    SP->>OLTP: Agregado CABECERA por sede (dinero, IGV, # ventas)
+    SP->>OLTP: Agregado DETALLE por sede (unidades, gastos)
+    SP->>OLTP: Conteo de productos con bajo stock
+    SP->>RPT: DELETE (si existe) + INSERT del resumen por sede
     SP->>RPT: COMMIT
-    Note over Dash,RPT: Durante el día, los reportes leen<br/>RPT_RESUMEN_DIARIO en O(1)<br/>en lugar de agregar VENTAS en vivo.
+    Note over Dash,RPT: Durante el día, los reportes leen<br/>RPT_RESUMEN_DIARIO por sede en O(1).
     Dash->>RPT: SELECT * WHERE FECHA_REPORTE = :hoy-1
 ```
 
-> Se eligió **02:00 a.m.** porque es la franja de menor actividad transaccional para una bodega/minimarket típica (cerrada de noche), minimizando el riesgo de bloqueos sobre `VENTAS`/`DETALLE_VENTA` mientras el job lee datos del día recién cerrado.
+> Se eligió **02:00 a.m.** por ser la franja de menor actividad transaccional (bodega cerrada de noche), minimizando bloqueos sobre `VENTAS`/`DETALLE_VENTA`. El procedimiento acepta un parámetro `p_fecha` opcional para reprocesar manualmente un día concreto (`SP_GENERAR_RESUMEN_DIARIO(TRUNC(SYSDATE))`).
 
----
 
 ## 7. Consultas JOIN para la Base de Datos
 
@@ -423,25 +487,28 @@ sequenceDiagram
 
 ```sql
 SELECT
+    S.NOMBRE        AS SEDE,
     V.NUMERO_COMPROBANTE,
     V.FECHA_VENTA,
     C.NOMBRE        AS CLIENTE,
     U.NOMBRE        AS CAJERO,
     P.NOMBRE        AS PRODUCTO,
+    P.MARCA         AS MARCA,
     CAT.NOMBRE      AS CATEGORIA,
     DV.CANTIDAD,
     DV.PRECIO_UNIT,
     DV.SUBTOTAL
 FROM VENTAS V
-INNER JOIN USUARIOS U        ON U.ID_USUARIO   = V.ID_USUARIO
-LEFT JOIN  CLIENTES C        ON C.ID_CLIENTE   = V.ID_CLIENTE
-INNER JOIN DETALLE_VENTA DV  ON DV.ID_VENTA    = V.ID_VENTA
-INNER JOIN PRODUCTOS P       ON P.ID_PRODUCTO  = DV.ID_PRODUCTO
+INNER JOIN USUARIOS U        ON U.ID_USUARIO     = V.ID_USUARIO
+INNER JOIN DETALLE_VENTA DV  ON DV.ID_VENTA      = V.ID_VENTA
+INNER JOIN PRODUCTOS P       ON P.ID_PRODUCTO    = DV.ID_PRODUCTO
+LEFT JOIN  SEDES S           ON S.ID_SEDE        = V.ID_SEDE
+LEFT JOIN  CLIENTES C        ON C.ID_CLIENTE     = V.ID_CLIENTE
 LEFT JOIN  CATEGORIAS CAT    ON CAT.ID_CATEGORIA = P.ID_CATEGORIA
 WHERE V.NUMERO_COMPROBANTE = 'BOL-000001'
 ORDER BY DV.ID_DETALLE;
 ```
-*(Equivalente a la construcción de `VW_VENTAS_DETALLADA` en `03_crear_dwh.sql`, pero filtrada a un comprobante puntual. `LEFT JOIN` en `CLIENTES` porque la venta puede no tener cliente identificado; `INNER JOIN` en `USUARIOS` porque toda venta requiere un cajero.)*
+*(Equivalente a la construcción de `VW_VENTAS_DETALLADA` en `03_crear_dwh.sql`, pero filtrada a un comprobante puntual. Se usa `INNER JOIN`/`LEFT JOIN` de forma explícita y consistente: `INNER JOIN` en `USUARIOS`, `DETALLE_VENTA` y `PRODUCTOS` porque toda venta requiere cajero y al menos una línea con producto; `LEFT JOIN` en `SEDES`, `CLIENTES` y `CATEGORIAS` porque son opcionales.)*
 
 ### 7.2 Catálogo de productos con categoría y proveedor (la consulta base de `ProductoDAO`)
 
@@ -450,12 +517,13 @@ SELECT
     P.ID_PRODUCTO,
     P.CODIGO,
     P.NOMBRE,
+    P.MARCA,
     P.STOCK,
     P.STOCK_MINIMO,
     C.NOMBRE  AS NOMBRE_CATEGORIA,
     PR.NOMBRE AS NOMBRE_PROVEEDOR
 FROM PRODUCTOS P
-LEFT JOIN CATEGORIAS C  ON C.ID_CATEGORIA = P.ID_CATEGORIA
+LEFT JOIN CATEGORIAS C   ON C.ID_CATEGORIA  = P.ID_CATEGORIA
 LEFT JOIN PROVEEDORES PR ON PR.ID_PROVEEDOR = P.ID_PROVEEDOR
 WHERE P.ACTIVO = 1
 ORDER BY P.NOMBRE;
@@ -531,9 +599,30 @@ ORDER BY TOTAL_VENDIDO DESC;
 
 ---
 
+### 7.7 Ventas consolidadas por sede (operación multi-tienda)
+
+```sql
+-- Comparativo de desempeño entre sedes en un rango de fechas.
+SELECT
+    S.NOMBRE               AS SEDE,
+    S.PROVINCIA,
+    COUNT(DISTINCT V.ID_VENTA) AS NUM_VENTAS,
+    SUM(V.TOTAL)           AS TOTAL_RECAUDADO
+FROM SEDES S
+LEFT JOIN VENTAS V ON V.ID_SEDE = S.ID_SEDE
+                  AND V.ESTADO = 'COMPLETADA'
+                  AND V.FECHA_VENTA >= TRUNC(SYSDATE) - 30
+WHERE S.ACTIVO = 1
+GROUP BY S.NOMBRE, S.PROVINCIA
+ORDER BY TOTAL_RECAUDADO DESC NULLS LAST;
+```
+*(`LEFT JOIN` desde `SEDES` para incluir también las sedes sin ventas en el periodo; el filtro por fecha/estado se coloca en el `ON` para no anular el `LEFT JOIN`.)*
+
+---
+
 ## 8. Simulación de Errores `ALTER TABLE`
 
-A continuación, una simulación de los errores más comunes que un desarrollador del equipo PUKIO encontraría al intentar modificar el esquema, junto con la causa y la corrección.
+> **Implementado como script ejecutable en `sql/06_alter_table_errores.sql`.** Cada caso incluye la sentencia que falla a propósito, el error `ORA-#####` exacto, la causa y la corrección recomendada. A continuación, el detalle de los errores más representativos del esquema PUKIO.
 
 ### 8.1 Error por violar `NOT NULL` en una tabla con datos existentes
 
@@ -679,11 +768,12 @@ END;
 | Tipo de objeto | Cantidad | Ejemplos |
 |---|---|---|
 | Esquemas | 2 | `PUKIO_DB`, `PUKIO_DWH` |
-| Tablas transaccionales | 7 | `USUARIOS`, `CATEGORIAS`, `PROVEEDORES`, `PRODUCTOS`, `CLIENTES`, `VENTAS`, `DETALLE_VENTA` |
-| Tablas analíticas | 2 | `DWH_VENTAS`, `CROSSTAB_VENTAS` |
+| Tablas transaccionales | 8 | `SEDES`, `USUARIOS`, `CATEGORIAS`, `PROVEEDORES`, `PRODUCTOS`, `CLIENTES`, `VENTAS`, `DETALLE_VENTA` |
+| Tablas analíticas / reportes | 3 | `DWH_VENTAS`, `CROSSTAB_VENTAS`, `RPT_RESUMEN_DIARIO` |
 | Vistas | 1 | `VW_VENTAS_DETALLADA` |
 | Secuencias | 1 | `SEQ_COMPROBANTE` |
-| Procedimientos almacenados | 1 | `SP_REGISTRAR_VENTA` |
+| Procedimientos almacenados | 2 | `SP_REGISTRAR_VENTA`, `SP_GENERAR_RESUMEN_DIARIO` |
 | Triggers | 1 | `TRG_DETALLE_VENTA_STOCK` |
-| Índices explícitos | 5 | `IDX_PROD_CODIGO`, `IDX_PROD_NOMBRE`, `IDX_CLI_NUMDOC`, `IDX_VENTA_FECHA`, `IDX_DET_VENTA` |
-| Códigos de error de negocio reservados | 2 | `-20001` (stock insuficiente), `-20002` (error registrando cabecera de venta) |
+| Jobs (DBMS_SCHEDULER) | 1 | `JOB_RESUMEN_DIARIO` (02:00 a.m. diario) |
+| Índices explícitos | 7 | `IDX_PROD_CODIGO`, `IDX_PROD_NOMBRE`, `IDX_PROD_MARCA`, `IDX_CLI_NUMDOC`, `IDX_VENTA_FECHA`, `IDX_VENTA_SEDE`, `IDX_DET_VENTA` |
+| Códigos de error de negocio reservados | 3 | `-20001` (stock insuficiente), `-20002` (error registrando cabecera de venta), `-20010` (error generando resumen diario) |

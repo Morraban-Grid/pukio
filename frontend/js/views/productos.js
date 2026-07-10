@@ -47,6 +47,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const producto = {
                 codigo: document.getElementById('prod-codigo').value.trim(),
                 nombre: document.getElementById('prod-nombre').value.trim(),
+                marca: document.getElementById('prod-marca').value.trim(),
                 descripcion: document.getElementById('prod-desc').value.trim(),
                 idCategoria: parseInt(document.getElementById('prod-categoria').value),
                 idProveedor: parseInt(document.getElementById('prod-proveedor').value),
@@ -138,7 +139,7 @@ function renderProductosTable(list) {
     if (list.length === 0) {
         tbody.innerHTML = `
             <tr>
-                <td colspan="10" style="text-align: center; color: var(--text-muted); padding: 40px;">
+                <td colspan="11" style="text-align: center; color: var(--text-muted); padding: 40px;">
                     No se encontraron productos en el catálogo.
                 </td>
             </tr>
@@ -161,6 +162,7 @@ function renderProductosTable(list) {
         tr.innerHTML = `
             <td><code>${p.codigo}</code></td>
             <td style="font-weight: 600;">${p.nombre}</td>
+            <td style="font-size: 13px; color: var(--text-secondary);">${p.marca || '-'}</td>
             <td style="font-size: 13px; color: var(--text-secondary); max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${p.descripcion || '-'}</td>
             <td>${formatCurrency(p.precioCompra)}</td>
             <td style="font-weight: 600; color: var(--text-primary);">${formatCurrency(p.precioVenta)}</td>
@@ -193,6 +195,7 @@ function abrirEditar(p) {
     document.getElementById('prod-id').value = p.idProducto;
     document.getElementById('prod-codigo').value = p.codigo;
     document.getElementById('prod-nombre').value = p.nombre;
+    document.getElementById('prod-marca').value = p.marca || '';
     document.getElementById('prod-desc').value = p.descripcion || '';
     document.getElementById('prod-categoria').value = p.idCategoria;
     document.getElementById('prod-proveedor').value = p.idProveedor;

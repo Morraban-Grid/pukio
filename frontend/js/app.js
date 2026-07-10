@@ -138,21 +138,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Control de Permisos por Rol
     if (user && user.rol === 'CAJERO') {
-        // Ocultar Reportes para Cajeros (RF-50)
+        // Ocultar Reportes y otros módulos restringidos para Cajeros si corresponde
+        // En PUKIO, reportes.html es restringido o limitado a ADMIN según requerimientos generales
         const reportMenuItem = document.querySelector('.menu-item-reportes');
         if (reportMenuItem) {
             reportMenuItem.style.display = 'none';
-        }
-        // Ocultar Administración de Usuarios para Cajeros (RF-51 a RF-53)
-        const usuariosMenuItem = document.querySelector('.menu-item-usuarios');
-        if (usuariosMenuItem) {
-            usuariosMenuItem.style.display = 'none';
-        }
-        // Redirigir si un cajero intenta acceder directamente a páginas restringidas
-        const paginaActual = window.location.pathname;
-        if (paginaActual.includes('reportes.html') || paginaActual.includes('usuarios.html')) {
-            showToast('No tienes permisos para acceder a esta sección.', 'error');
-            setTimeout(() => { window.location.href = 'dashboard.html'; }, 1500);
         }
     }
 });

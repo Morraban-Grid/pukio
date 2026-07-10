@@ -22,7 +22,7 @@
 
 | ID | Requisito |
 |----|-----------|
-| RF-08 | Como **administrador**, quiero registrar nuevos productos con código, nombre, descripción, precio de compra, precio de venta, stock inicial y stock mínimo, para mantener actualizado el catálogo de inventario de la bodega. |
+| RF-08 | Como **administrador**, quiero registrar nuevos productos con código, nombre, **marca**, descripción, precio de compra, precio de venta, stock inicial y stock mínimo, para mantener actualizado el catálogo de inventario de la bodega. |
 | RF-09 | Como **administrador**, quiero asociar cada producto a una categoría y a un proveedor, para poder organizar y analizar el inventario por esos criterios. |
 | RF-10 | Como **administrador**, quiero editar los datos de un producto existente, para corregir errores o actualizar precios y stock sin tener que recrearlo. |
 | RF-11 | Como **administrador**, quiero desactivar (eliminar lógicamente) un producto en lugar de borrarlo físicamente, para conservar el historial de ventas asociado a ese producto. |
@@ -95,6 +95,15 @@
 | RF-48 | Como **administrador**, quiero exportar el listado de ventas de un periodo en formato CSV desde la API, para poder analizarlo externamente en Excel u otra herramienta de oficina. |
 | RF-49 | Como **administrador**, quiero que el sistema de exportación de reportes sea extensible a nuevos formatos (vía `ServiceLoader`/SPI) sin modificar el código existente del servlet, para facilitar la incorporación de formatos como PDF o Excel en el futuro. |
 | RF-50 | Como **cajero**, quiero que el módulo de Reportes esté oculto u oculto de mi menú de navegación, para que el sistema refuerce la segregación de funciones según mi rol (control de acceso por UI). |
+
+## 8.1 Módulo Multi-Sede y Reportes Automáticos
+
+| ID | Requisito |
+|----|-----------|
+| RF-54 | Como **administrador de una cadena de bodegas**, quiero que el sistema soporte **múltiples sedes/tiendas** (con nombre, dirección, distrito, provincia, departamento y código postal), para operar el negocio en varios locales bajo un mismo sistema. |
+| RF-55 | Como **administrador multi-tienda**, quiero que cada usuario esté asociado a una sede y que cada venta quede registrada con la sede en la que se generó, para analizar el desempeño de cada local por separado. |
+| RF-56 | Como **administrador**, quiero clasificar y analizar los productos por **marca**, para conocer qué marcas rotan más y negociar mejor con los proveedores. |
+| RF-57 | Como **gerente**, quiero que un proceso **automático nocturno (02:00 a.m.)** consolide por sede el dinero recaudado, los gastos (costo de mercadería vendida), el balance del día y la alerta de stock en una tabla de reportes (`RPT_RESUMEN_DIARIO`), para revisar indicadores ejecutivos sin recalcular en horario de atención. |
 
 ## 9. Módulo de Administración de Usuarios
 

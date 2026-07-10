@@ -58,24 +58,6 @@ const VentaService = {
     
     async procesarDWH() {
         return await API.post('dwh/procesar');
-    },
-
-    /**
-     * Descarga el reporte de ventas en formato CSV para el rango de fechas indicado.
-     * Usa la URL directa del endpoint GET /api/reportes/exportar?formato=csv
-     * ya que la respuesta es un archivo binario (text/csv), no JSON.
-     */
-    exportarCsv(desde, hasta) {
-        import('../config.js').then(({ default: CONFIG }) => {
-            const base = CONFIG.API_BASE_URL;
-            const url  = `${base}/reportes/exportar?formato=csv&desde=${desde}&hasta=${hasta}`;
-            const a    = document.createElement('a');
-            a.href     = url;
-            a.download = `ventas_${desde}_${hasta}.csv`;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-        });
     }
 };
 

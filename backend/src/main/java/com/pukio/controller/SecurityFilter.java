@@ -1,6 +1,5 @@
 package com.pukio.controller;
 
-import com.pukio.model.Usuario;
 import jakarta.servlet.*;
 import jakarta.servlet.annotation.WebFilter;
 import jakarta.servlet.http.HttpServletRequest;
@@ -10,11 +9,7 @@ import java.io.IOException;
 
 /**
  * Filtro de seguridad que intercepta peticiones web para validar sesiones
- * activas y reforzar restricciones de rol.
- *
- * Restricciones de rol implementadas:
- *  - /api/reportes/* y /api/dwh/* → solo ADMIN
- *  - /api/usuarios/*              → solo ADMIN
+ * activas.
  */
 @WebFilter(urlPatterns = { "/api/*" })
 public class SecurityFilter implements Filter {
@@ -32,7 +27,7 @@ public class SecurityFilter implements Filter {
 
         String path = req.getRequestURI();
 
-        // Permitir login y verificación de sesión sin validar sesión
+        // Permitir el login sin validar sesión
         if (path.endsWith("/api/auth/login") || path.endsWith("/api/auth/session")) {
             chain.doFilter(request, response);
             return;
@@ -44,20 +39,6 @@ public class SecurityFilter implements Filter {
             res.setContentType("application/json");
             res.setCharacterEncoding("UTF-8");
             res.getWriter().write("{\"error\": \"Acceso no autorizado. Inicie sesion primero.\"}");
-            return;
-        }
-
-        // Restricción de rol: solo ADMIN puede acceder a reportes, DWH y usuarios
-        Usuario usuario = (Usuario) session.getAttribute("usuario");
-        boolean esRutaAdmin = path.contains("/api/reportes") 
-                           || path.contains("/api/dwh")
-                           || path.contains("/api/usuarios");
-
-        if (esRutaAdmin && !"ADMIN".equals(usuario.getRol())) {
-            res.setStatus(HttpServletResponse.SC_FORBIDDEN);
-            res.setContentType("application/json");
-            res.setCharacterEncoding("UTF-8");
-            res.getWriter().write("{\"error\": \"Acceso denegado. Se requiere rol ADMIN para esta operacion.\"}");
             return;
         }
 

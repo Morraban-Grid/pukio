@@ -164,6 +164,21 @@
 
 ---
 
+## Fase 19 — Correcciones y Robustecimiento (Feedback del Profesor)
+
+- [x] **T19.1** Agregar el atributo `MARCA VARCHAR2(80)` a la tabla `PRODUCTOS` (`01_crear_tablas.sql`), sembrar marcas en los datos de ejemplo (`02_insertar_datos.sql`) e indexar la columna (`IDX_PROD_MARCA`).
+- [x] **T19.2** Crear la tabla ligera `SEDES` (con `DIRECCION`, `DISTRITO`, `PROVINCIA`, `DEPARTAMENTO`, `CODIGO_POSTAL`) para habilitar operación **multi-tienda**, sin sobrecargar el modelo con entidades adicionales.
+- [x] **T19.3** Asociar `USUARIOS.ID_SEDE` y `VENTAS.ID_SEDE` a `SEDES`; adaptar `SP_REGISTRAR_VENTA` para recibir `p_id_sede` y derivarla del usuario cuando llega nula, manteniendo la app funcional.
+- [x] **T19.4** Revisar y limpiar todas las consultas `JOIN` de los scripts y la vista `VW_VENTAS_DETALLADA`, usando `INNER JOIN`/`LEFT JOIN` explícitos y consistentes (100% compatibles con Oracle SQL Developer), incorporando las dimensiones `SEDE` y `MARCA`.
+- [x] **T19.5** Crear `05_reportes_nocturnos.sql`: tabla `RPT_RESUMEN_DIARIO`, procedimiento `SP_GENERAR_RESUMEN_DIARIO` (ingresos, gastos = costo de mercadería vendida, balance, ticket promedio y alerta de stock, por sede, sin doble conteo) y job `JOB_RESUMEN_DIARIO` (`DBMS_SCHEDULER`, 02:00 a.m. diario).
+- [x] **T19.6** Crear `06_alter_table_errores.sql`: simulación documentada de 6 errores `ALTER TABLE` (ORA-01758, ORA-01439, ORA-01441, ORA-12992, ORA-02293, ORA-02264) con causa y corrección.
+- [x] **T19.7** Actualizar el DWH (`03_crear_dwh.sql`): `DWH_VENTAS` y `CROSSTAB_VENTAS` con dimensiones `SEDE` y `MARCA`; actualizar `99_eliminar_todo.sql` para desmontar los nuevos objetos (tabla `SEDES`, reporte, procedimiento y job).
+- [x] **T19.8** Propagar los cambios al backend Java sin romper la compilación: `Producto` (+`marca`), `ProductoDAO` (INSERT/UPDATE/mapeo de `MARCA`), `Venta` (+`idSede`/`nombreSede`), `VentaDAO` (nueva firma del `CallableStatement` y `JOIN` a `SEDES`).
+- [x] **T19.9** Propagar los cambios al frontend: columna e input de **Marca** en `productos.html`/`productos.js` y datos mock con marca en `api.js`.
+- [x] **T19.10** Actualizar la documentación (`database.md`, `design.md`, `requirements.md`, `README.md`) con el modelo multi-sede, el atributo marca, los JOINs corregidos y los reportes automáticos.
+
+---
+
 ## Backlog / Trabajo Identificado como Pendiente
 
 > Inferido por comparación entre las capacidades del backend y lo realmente expuesto en el frontend, y por la ausencia de ciertos artefactos esperados en un proyecto de este tipo.
@@ -171,5 +186,5 @@
 - [ ] **B1** Exponer en `reportes.html` un control de UI para la exportación CSV (`/api/reportes/exportar`), ya implementada en el backend.
 - [ ] **B2** Construir una vista de administración de usuarios (`UsuarioDAO` y modelo `Usuario` existen, pero no hay `UsuarioServlet` ni página/vista de frontend dedicada).
 - [ ] **B3** Construir vistas de frontend dedicadas para Categorías y Proveedores como pantallas independientes (actualmente solo se consumen como combos dentro del formulario de Productos).
-- [ ] **B4** Automatizar la ejecución periódica de `GenerarDataWarehouse`/`CreateCrossTab` (por ejemplo, mediante un job programado nocturno) en lugar de depender exclusivamente del disparo manual desde la UI de Reportes.
+- [x] **B4** Automatizar la ejecución periódica del resumen de ventas mediante un job nocturno programado (**resuelto** en `05_reportes_nocturnos.sql` con `DBMS_SCHEDULER` a las 02:00 a.m., poblando `RPT_RESUMEN_DIARIO` por sede).
 - [ ] **B5** Agregar pruebas automatizadas (unitarias/integración); no se identificaron carpetas `src/test` ni frameworks de testing en el `pom.xml`.

@@ -358,6 +358,7 @@ sequenceDiagram
     Svc->>VDAO: insertar(venta)
     VDAO->>DB: BEGIN TRANSACTION (autoCommit=false)
     VDAO->>SP: CALL SP_REGISTRAR_VENTA(...)
+    SP->>DB: Deriva ID_SEDE del usuario si no se informa
     SP->>DB: INSERT INTO VENTAS (...)
     SP-->>VDAO: OUT idVenta, numeroComprobante
     loop Por cada DetalleVenta
@@ -395,6 +396,7 @@ sequenceDiagram
 ```mermaid
 flowchart LR
     subgraph OLTP["PUKIO_DB (Transaccional)"]
+        SEDES[("SEDES")]
         VENTAS[("VENTAS")]
         DETALLE[("DETALLE_VENTA")]
         PRODUCTOS[("PRODUCTOS")]
@@ -404,14 +406,16 @@ flowchart LR
     end
 
     subgraph View["Vista de Integración (cross-schema)"]
-        VW["VW_VENTAS_DETALLADA<br/>(JOIN de las 6 tablas + cálculo<br/>ANIO/MES/DIA/TRIMESTRE)"]
+        VW["VW_VENTAS_DETALLADA<br/>(JOIN de 7 tablas incl. SEDES + MARCA<br/>+ cálculo ANIO/MES/DIA/TRIMESTRE)"]
     end
 
     subgraph OLAP["PUKIO_DWH (Analítico)"]
-        DWHV[("DWH_VENTAS<br/>(tabla de hechos desnormalizada)")]
-        CROSSTAB[("CROSSTAB_VENTAS<br/>(cubo OLAP: año/mes/categoría)")]
+        DWHV[("DWH_VENTAS<br/>(hechos: incluye SEDE y MARCA)")]
+        CROSSTAB[("CROSSTAB_VENTAS<br/>(cubo OLAP: sede/año/mes/categoría)")]
+        RPT[("RPT_RESUMEN_DIARIO<br/>(resumen nocturno por sede)")]
     end
 
+    SEDES --> VW
     VENTAS --> VW
     DETALLE --> VW
     PRODUCTOS --> VW
@@ -420,15 +424,18 @@ flowchart LR
     CATEGORIAS --> VW
 
     VW -- "1. DataWarehouseDAO.cargarDWH()<br/>DELETE + INSERT SELECT" --> DWHV
-    DWHV -- "2. DataWarehouseDAO.generarCrossTab()<br/>GROUP BY anio, mes, categoria" --> CROSSTAB
+    DWHV -- "2. DataWarehouseDAO.generarCrossTab()<br/>GROUP BY sede, anio, mes, categoria" --> CROSSTAB
 
     Trigger(["POST /api/dwh/procesar<br/>(manual, vía ReporteServlet)"]) -.-> DWHV
-    CLI(["main() CLI:<br/>GenerarDataWarehouse / CreateCrossTab<br/>(candidato a Job nocturno)"]) -.-> DWHV
+    Job(["JOB_RESUMEN_DIARIO (02:00 a.m.)<br/>DBMS_SCHEDULER → SP_GENERAR_RESUMEN_DIARIO"]) -.-> RPT
+    VENTAS -.-> Job
+    DETALLE -.-> Job
 ```
 
-- El proceso es **ELT manual** disparado por `POST /api/dwh/procesar` desde la UI de Reportes, o ejecutable por CLI (`GenerarDataWarehouse`, `CreateCrossTab`) para automatización por **Task Scheduler / cron**.
-- `DWH_VENTAS` es una tabla de hechos desnormalizada (incluye nombres en texto en vez de solo IDs), típica de un Data Warehouse orientado a lectura analítica.
-- `CROSSTAB_VENTAS` es el resultado de una agregación OLAP simple (`SUM`, `COUNT DISTINCT`) materializada como tabla, simulando un cubo de "ventas por categoría y mes".
+- El proceso ETL del DWH es **ELT manual** disparado por `POST /api/dwh/procesar` desde la UI de Reportes, o ejecutable por CLI (`GenerarDataWarehouse`, `CreateCrossTab`).
+- Adicionalmente, el **reporte nocturno** (`RPT_RESUMEN_DIARIO`) se genera de forma **totalmente automática** mediante el job `JOB_RESUMEN_DIARIO` de `DBMS_SCHEDULER`, programado a las **02:00 a.m.**, que ejecuta `SP_GENERAR_RESUMEN_DIARIO` (ver `sql/05_reportes_nocturnos.sql`). Consolida por sede: dinero recaudado, gastos (costo de mercadería vendida), balance del día, ticket promedio y alerta de stock.
+- `DWH_VENTAS` es una tabla de hechos desnormalizada (incluye nombres en texto, además de las dimensiones **SEDE** y **MARCA**), típica de un Data Warehouse orientado a lectura analítica.
+- `CROSSTAB_VENTAS` es el resultado de una agregación OLAP simple (`SUM`, `COUNT DISTINCT`) materializada como tabla, simulando un cubo de "ventas por sede, categoría y mes".
 
 ---
 

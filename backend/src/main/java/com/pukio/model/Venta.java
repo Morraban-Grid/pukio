@@ -14,6 +14,8 @@ public class Venta {
     private int    idUsuario;
     private String nombreUsuario;
     private String nombreCajero;
+    private int    idSede;
+    private String nombreSede;
     private Date   fechaVenta;
     private double subtotal;
     private double igv;
@@ -57,6 +59,10 @@ public class Venta {
     public void   setNombreUsuario(String v)     { this.nombreUsuario = v; }
     public String getNombreCajero()              { return nombreCajero != null ? nombreCajero : nombreUsuario; }
     public void   setNombreCajero(String v)      { this.nombreCajero = v; }
+    public int    getIdSede()                    { return idSede; }
+    public void   setIdSede(int v)               { this.idSede = v; }
+    public String getNombreSede()                { return nombreSede; }
+    public void   setNombreSede(String v)        { this.nombreSede = v; }
     public Date   getFechaVenta()                { return fechaVenta; }
     public void   setFechaVenta(Date v)          { this.fechaVenta = v; }
     public double getSubtotal()                  { return subtotal; }
