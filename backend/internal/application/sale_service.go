@@ -10,12 +10,13 @@ import (
 type SaleService struct {
 	products ProductRepository
 	sales    SaleRepository
+	refunds  RefundRepository
 	tx       TxManager
 	clock    Clock
 }
 
-func NewSaleService(p ProductRepository, s SaleRepository, tx TxManager, c Clock) *SaleService {
-	return &SaleService{products: p, sales: s, tx: tx, clock: c}
+func NewSaleService(p ProductRepository, s SaleRepository, r RefundRepository, tx TxManager, c Clock) *SaleService {
+	return &SaleService{products: p, sales: s, refunds: r, tx: tx, clock: c}
 }
 
 // Checkout loads the products, builds the sale in the domain, persists the new
@@ -46,6 +47,7 @@ func (s *SaleService) Checkout(ctx context.Context, cmd CheckoutCommand) (domain
 		if err != nil {
 			return err
 		}
+		sale.CashierID, sale.CashierName = cmd.Cashier.ID, cmd.Cashier.DisplayName
 		for _, p := range loaded {
 			if err := s.products.Update(ctx, p); err != nil {
 				return err
@@ -61,12 +63,32 @@ func (s *SaleService) Checkout(ctx context.Context, cmd CheckoutCommand) (domain
 }
 
 func (s *SaleService) Get(ctx context.Context, id int64) (domain.Sale, error) {
-	return s.sales.GetByID(ctx, id)
+	sale, err := s.sales.GetByID(ctx, id)
+	if err != nil {
+		return sale, err
+	}
+	sale.Refunds, err = s.refunds.ListBySale(ctx, id)
+	return sale, err
 }
 
 func (s *SaleService) List(ctx context.Context, limit int) ([]domain.Sale, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
-	return s.sales.List(ctx, limit)
+	list, err := s.sales.List(ctx, limit)
+	if err != nil || len(list) == 0 {
+		return list, err
+	}
+	ids := make([]int64, len(list))
+	for i, sale := range list {
+		ids[i] = sale.ID
+	}
+	byID, err := s.refunds.ListBySales(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for i := range list {
+		list[i].Refunds = byID[list[i].ID]
+	}
+	return list, nil
 }

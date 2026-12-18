@@ -52,3 +52,6 @@ func (p *Product) Remove(qty int) error {
 	p.Stock -= qty
 	return nil
 }
+
+// Restock puts qty units back into stock (used by refunds).
+func (p *Product) Restock(qty int) { p.Stock += qty }

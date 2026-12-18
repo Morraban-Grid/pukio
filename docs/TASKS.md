@@ -63,26 +63,26 @@ Status legend: `[x]` done and verified, `[ ]` pending. Each task references the 
 - [x] T-61 Update `ARCHITECTURE.md` (new ports, adapters, flows, API) and `STACK.md` (bcrypt).
 
 ### 6.1 Domain and application
-- [ ] T-62 Domain: `User`, `Role`, username/password validation (FR-40).
-- [ ] T-63 Domain: `Refund` aggregate, proportional amounts, remaining-amount rule, sale status (FR-50..FR-52, FR-56).
-- [ ] T-64 Application: `AuthService` - login, logout, authenticate, throttling (FR-41..FR-44).
-- [ ] T-65 Application: user management and change password (FR-46, FR-47) and bootstrap (FR-48).
-- [ ] T-66 Application: `RefundService` with transaction and restock (FR-50..FR-55).
-- [ ] T-67 Application: reports net of refunds (FR-57); cashier on sales (FR-49).
+- [x] T-62 Domain: `User`, `Role`, username/password validation (FR-40).
+- [x] T-63 Domain: `Refund` aggregate, proportional amounts, remaining-amount rule, sale status (FR-50..FR-52, FR-56).
+- [x] T-64 Application: `AuthService` - login, logout, authenticate, throttling (FR-41..FR-44).
+- [x] T-65 Application: user management and change password (FR-46, FR-47) and bootstrap (FR-48).
+- [x] T-66 Application: `RefundService` with transaction and restock (FR-50..FR-55).
+- [x] T-67 Application: reports net of refunds (FR-57); cashier on sales (FR-49).
 
 ### 6.2 Adapters
-- [ ] T-68 SQLite: versioned migrations (`user_version`), users, sessions, refunds, sales columns.
-- [ ] T-69 SQLite: user, session and refund repositories; report net of refunds.
-- [ ] T-70 bcrypt hasher and secure token generator adapters.
-- [ ] T-71 HTTP: auth middleware, role guards, cookie handling, remove wildcard CORS (FR-45, NFR-10).
-- [ ] T-72 HTTP: auth, users and refund endpoints; sale detail with refunds.
-- [ ] T-73 Composition root: bootstrap and new environment variables.
+- [x] T-68 SQLite: versioned migrations (`user_version`), users, sessions, refunds, sales columns.
+- [x] T-69 SQLite: user, session and refund repositories; report net of refunds.
+- [x] T-70 bcrypt hasher and secure token generator adapters.
+- [x] T-71 HTTP: auth middleware, role guards, cookie handling, remove wildcard CORS (FR-45, NFR-10).
+- [x] T-72 HTTP: auth, users and refund endpoints; sale detail with refunds.
+- [x] T-73 Composition root: bootstrap and new environment variables.
 
 ### 6.3 Tests
-- [ ] T-74 Domain tests: refund worked examples, rounding sums, limits, status.
-- [ ] T-75 Application tests: login, throttling, last-admin rule, refund rollback and restock.
-- [ ] T-76 Repository tests: sessions, users, refunds, net report.
-- [ ] T-77 API tests: 401/403 matrix, login/logout, refund flow, cookie flags.
+- [x] T-74 Domain tests: refund worked examples, rounding sums, limits, status.
+- [x] T-75 Application tests: login, throttling, last-admin rule, refund rollback and restock.
+- [x] T-76 Repository tests: sessions, users, refunds, net report.
+- [x] T-77 API tests: 401/403 matrix, login/logout, refund flow, cookie flags.
 
 ### 6.4 Frontend
 - [ ] T-78 Auth context, login page, protected routes, 401 handling (UI-05, UI-08).

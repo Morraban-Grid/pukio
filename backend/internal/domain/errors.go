@@ -9,6 +9,25 @@ var (
 	ErrValidation        = errors.New("validation error")
 	ErrInsufficientStock = errors.New("insufficient stock")
 	ErrConflict          = errors.New("resource already exists")
+	ErrUnauthenticated   = errors.New("authentication required")
+	ErrForbidden         = errors.New("you do not have permission to do this")
+	ErrTooManyAttempts   = errors.New("too many failed attempts, try again in a minute")
+)
+
+type msgError struct {
+	msg  string
+	base error
+}
+
+func (e *msgError) Error() string { return e.msg }
+func (e *msgError) Unwrap() error { return e.base }
+
+var (
+	// ErrInvalidCredentials is returned for a wrong password, an unknown user
+	// and an inactive user alike, so the API never reveals which usernames exist.
+	ErrInvalidCredentials error = &msgError{"invalid username or password", ErrUnauthenticated}
+	// ErrNothingToRefund is returned when every unit of an item was already refunded.
+	ErrNothingToRefund error = &msgError{"nothing left to refund for this item", ErrConflict}
 )
 
 // ValidationError wraps a human readable message and matches ErrValidation.

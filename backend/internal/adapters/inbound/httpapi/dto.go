@@ -49,6 +49,7 @@ type checkoutDTO struct {
 }
 
 type saleItemDTO struct {
+	ID        int64  `json:"id"`
 	ProductID int64  `json:"productId"`
 	SKU       string `json:"sku"`
 	Name      string `json:"name"`
@@ -72,16 +73,25 @@ type saleDTO struct {
 	Tendered  int64         `json:"tendered"`
 	Change    int64         `json:"change"`
 	CreatedAt time.Time     `json:"createdAt"`
+
+	Status      string      `json:"status"`
+	CashierName string      `json:"cashierName"`
+	Refunds     []refundDTO `json:"refunds"`
 }
 
 func toSaleDTO(s domain.Sale) saleDTO {
 	items := make([]saleItemDTO, 0, len(s.Items))
 	for _, i := range s.Items {
-		items = append(items, saleItemDTO{i.ProductID, i.SKU, i.Name, int64(i.UnitPrice), i.Quantity,
+		items = append(items, saleItemDTO{i.ID, i.ProductID, i.SKU, i.Name, int64(i.UnitPrice), i.Quantity,
 			i.TaxRateBP, int64(i.Discount), int64(i.Subtotal), int64(i.Tax)})
 	}
+	refunds := make([]refundDTO, 0, len(s.Refunds))
+	for _, r := range s.Refunds {
+		refunds = append(refunds, toRefundDTO(r))
+	}
 	return saleDTO{s.ID, s.Number, items, int64(s.Subtotal), int64(s.Discount), int64(s.Tax),
-		int64(s.Total), string(s.Payment), int64(s.Tendered), int64(s.Change), s.CreatedAt}
+		int64(s.Total), string(s.Payment), int64(s.Tendered), int64(s.Change), s.CreatedAt,
+		string(s.Status()), s.CashierName, refunds}
 }
 
 type dailyDTO struct {
@@ -103,6 +113,8 @@ type reportDTO struct {
 	Subtotal    int64           `json:"subtotal"`
 	Tax         int64           `json:"tax"`
 	Discount    int64           `json:"discount"`
+	Refunded    int64           `json:"refunded"`
+	RefundCount int             `json:"refundCount"`
 	SalesCount  int             `json:"salesCount"`
 	AvgTicket   int64           `json:"avgTicket"`
 	Daily       []dailyDTO      `json:"daily"`
@@ -112,7 +124,7 @@ type reportDTO struct {
 
 func toReportDTO(r domain.Report) reportDTO {
 	out := reportDTO{Revenue: int64(r.Revenue), Subtotal: int64(r.Subtotal), Tax: int64(r.Tax),
-		Discount: int64(r.Discount), SalesCount: r.SalesCount, AvgTicket: int64(r.AvgTicket),
+		Discount: int64(r.Discount), Refunded: int64(r.Refunded), RefundCount: r.RefundCount, SalesCount: r.SalesCount, AvgTicket: int64(r.AvgTicket),
 		Daily: []dailyDTO{}, TopProducts: []topProductDTO{}, LowStock: toProductDTOs(r.LowStock)}
 	for _, d := range r.Daily {
 		out.Daily = append(out.Daily, dailyDTO{d.Date, int64(d.Revenue), int64(d.Tax), d.Sales})
@@ -121,4 +133,84 @@ func toReportDTO(r domain.Report) reportDTO {
 		out.TopProducts = append(out.TopProducts, topProductDTO{p.SKU, p.Name, p.Units, int64(p.Revenue)})
 	}
 	return out
+}
+
+type refundItemDTO struct {
+	SaleItemID int64  `json:"saleItemId"`
+	SKU        string `json:"sku"`
+	Name       string `json:"name"`
+	Quantity   int    `json:"quantity"`
+	Subtotal   int64  `json:"subtotal"`
+	Tax        int64  `json:"tax"`
+}
+
+type refundDTO struct {
+	ID        int64           `json:"id"`
+	Number    string          `json:"number"`
+	SaleID    int64           `json:"saleId"`
+	Items     []refundItemDTO `json:"items"`
+	Subtotal  int64           `json:"subtotal"`
+	Tax       int64           `json:"tax"`
+	Total     int64           `json:"total"`
+	Reason    string          `json:"reason"`
+	Restock   bool            `json:"restock"`
+	Method    string          `json:"method"`
+	UserName  string          `json:"userName"`
+	CreatedAt time.Time       `json:"createdAt"`
+}
+
+func toRefundDTO(r domain.Refund) refundDTO {
+	items := make([]refundItemDTO, 0, len(r.Items))
+	for _, i := range r.Items {
+		items = append(items, refundItemDTO{i.SaleItemID, i.SKU, i.Name, i.Quantity, int64(i.Subtotal), int64(i.Tax)})
+	}
+	return refundDTO{r.ID, r.Number, r.SaleID, items, int64(r.Subtotal), int64(r.Tax), int64(r.Total),
+		r.Reason, r.Restock, string(r.Method), r.UserName, r.CreatedAt}
+}
+
+type refundRequestDTO struct {
+	Items []struct {
+		SaleItemID int64 `json:"saleItemId"`
+		Quantity   int   `json:"quantity"`
+	} `json:"items"`
+	Reason  string `json:"reason"`
+	Restock bool   `json:"restock"`
+}
+
+type userDTO struct {
+	ID          int64     `json:"id"`
+	Username    string    `json:"username"`
+	DisplayName string    `json:"displayName"`
+	Role        string    `json:"role"`
+	Active      bool      `json:"active"`
+	CreatedAt   time.Time `json:"createdAt"`
+}
+
+// toUserDTO never includes the password hash.
+func toUserDTO(u domain.User) userDTO {
+	return userDTO{u.ID, u.Username, u.DisplayName, string(u.Role), u.Active, u.CreatedAt}
+}
+
+type loginDTO struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+type passwordDTO struct {
+	Current string `json:"current"`
+	New     string `json:"new"`
+}
+
+type createUserDTO struct {
+	Username    string `json:"username"`
+	DisplayName string `json:"displayName"`
+	Password    string `json:"password"`
+	Role        string `json:"role"`
+}
+
+type updateUserDTO struct {
+	DisplayName *string `json:"displayName"`
+	Role        *string `json:"role"`
+	Active      *bool   `json:"active"`
+	NewPassword *string `json:"newPassword"`
 }

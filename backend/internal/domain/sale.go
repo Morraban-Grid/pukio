@@ -16,6 +16,7 @@ func (m PaymentMethod) Valid() bool {
 
 // SaleItem is an immutable snapshot of a product at the moment of the sale.
 type SaleItem struct {
+	ID        int64
 	ProductID int64
 	SKU       string
 	Name      string
@@ -40,6 +41,40 @@ type Sale struct {
 	Tendered  Money
 	Change    Money
 	CreatedAt time.Time
+
+	CashierID   int64
+	CashierName string
+	Refunds     []Refund // loaded on demand; a refund never modifies the sale
+}
+
+// SaleStatus is derived from the refunded quantities, never stored.
+type SaleStatus string
+
+const (
+	SaleCompleted         SaleStatus = "completed"
+	SalePartiallyRefunded SaleStatus = "partially_refunded"
+	SaleRefunded          SaleStatus = "refunded"
+)
+
+// Status derives the sale status from its refunds.
+func (s Sale) Status() SaleStatus {
+	sold, refunded := 0, 0
+	for _, it := range s.Items {
+		sold += it.Quantity
+	}
+	for _, r := range s.Refunds {
+		for _, it := range r.Items {
+			refunded += it.Quantity
+		}
+	}
+	switch {
+	case refunded == 0:
+		return SaleCompleted
+	case refunded >= sold:
+		return SaleRefunded
+	default:
+		return SalePartiallyRefunded
+	}
 }
 
 // Line is a requested purchase of a product.

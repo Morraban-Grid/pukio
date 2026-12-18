@@ -32,12 +32,22 @@ func (r *memProducts) List(context.Context, application.ProductFilter) ([]domain
 type memSales struct{ saved []domain.Sale }
 
 func (r *memSales) Save(_ context.Context, s *domain.Sale) error {
-	s.ID = 1
+	s.ID = int64(len(r.saved) + 1)
+	for i := range s.Items {
+		s.Items[i].ID = int64(i + 1)
+	}
 	r.saved = append(r.saved, *s)
 	return nil
 }
-func (r *memSales) GetByID(context.Context, int64) (domain.Sale, error) { return domain.Sale{}, nil }
-func (r *memSales) List(context.Context, int) ([]domain.Sale, error)    { return nil, nil }
+func (r *memSales) GetByID(_ context.Context, id int64) (domain.Sale, error) {
+	for _, s := range r.saved {
+		if s.ID == id {
+			return s, nil
+		}
+	}
+	return domain.Sale{}, domain.ErrNotFound
+}
+func (r *memSales) List(context.Context, int) ([]domain.Sale, error) { return nil, nil }
 
 // snapshotTx emulates a transaction by restoring the product map on error.
 type snapshotTx struct{ products *memProducts }
@@ -60,7 +70,7 @@ func setup() (*application.SaleService, *memProducts, *memSales) {
 		2: {ID: 2, SKU: "B", Name: "B", Price: 500, Stock: 1, Active: true},
 	}}
 	sr := &memSales{}
-	return application.NewSaleService(pr, sr, snapshotTx{pr}, fixedClock{}), pr, sr
+	return application.NewSaleService(pr, sr, &memRefunds{}, snapshotTx{pr}, fixedClock{}), pr, sr
 }
 
 func TestCheckoutMergesDuplicateLinesBeforeCheckingStock(t *testing.T) {

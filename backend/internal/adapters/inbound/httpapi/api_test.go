@@ -2,72 +2,310 @@ package httpapi_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"golang.org/x/crypto/bcrypt"
+
 	"github.com/Morraban-Grid/pukio/backend/internal/adapters/inbound/httpapi"
+	"github.com/Morraban-Grid/pukio/backend/internal/adapters/outbound/security"
 	"github.com/Morraban-Grid/pukio/backend/internal/adapters/outbound/sqlite"
 	"github.com/Morraban-Grid/pukio/backend/internal/application"
 )
 
 func newAPI(t *testing.T) http.Handler {
 	t.Helper()
-	db, err := sqlite.Open("file:" + t.Name() + "?mode=memory&cache=shared")
+	db, err := sqlite.Open("file:" + strings.ReplaceAll(t.Name(), "/", "_") + "?mode=memory&cache=shared")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
 	c := application.SystemClock{}
-	pr, sr := sqlite.NewProductRepository(db), sqlite.NewSaleRepository(db)
-	return httpapi.NewServer(
-		application.NewProductService(pr, c),
-		application.NewSaleService(pr, sr, sqlite.NewTxManager(db), c),
-		application.NewReportService(sqlite.NewReportRepository(db), c),
-	).Handler("")
+	hasher, tokens := security.BcryptHasher{Cost: bcrypt.MinCost}, security.RandomTokens{}
+	pr, sr, rr := sqlite.NewProductRepository(db), sqlite.NewSaleRepository(db), sqlite.NewRefundRepository(db)
+	ur, ss, tx := sqlite.NewUserRepository(db), sqlite.NewSessionRepository(db), sqlite.NewTxManager(db)
+	users := application.NewUserService(ur, ss, hasher, c)
+	if _, err := users.Bootstrap(t.Context(), application.BootstrapOptions{Demo: true}); err != nil {
+		t.Fatal(err)
+	}
+	return httpapi.NewServer(httpapi.Deps{
+		Products: application.NewProductService(pr, c),
+		Sales:    application.NewSaleService(pr, sr, rr, tx, c),
+		Refunds:  application.NewRefundService(pr, sr, rr, tx, c),
+		Reports:  application.NewReportService(sqlite.NewReportRepository(db), c),
+		Auth:     application.NewAuthService(ur, ss, hasher, tokens, c),
+		Users:    users,
+	}, httpapi.Options{}).Handler()
 }
 
-func call(h http.Handler, method, path, body string) (int, map[string]any) {
+// client keeps the session cookie like a browser would.
+type client struct {
+	t      *testing.T
+	h      http.Handler
+	cookie *http.Cookie
+}
+
+func (c *client) do(method, path, body string) (int, map[string]any, *httptest.ResponseRecorder) {
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	if c.cookie != nil {
+		req.AddCookie(c.cookie)
+	}
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
+	c.h.ServeHTTP(rec, req)
+	for _, ck := range rec.Result().Cookies() {
+		if ck.Name == "pukio_session" {
+			if ck.MaxAge < 0 {
+				c.cookie = nil
+			} else {
+				c.cookie = ck
+			}
+		}
+	}
 	var out map[string]any
 	_ = json.Unmarshal(rec.Body.Bytes(), &out)
-	return rec.Code, out
+	return rec.Code, out, rec
 }
 
-func TestProductAndCheckoutFlow(t *testing.T) {
+func (c *client) code(method, path, body string) int {
+	code, _, _ := c.do(method, path, body)
+	return code
+}
+
+func login(t *testing.T, h http.Handler, user, pass string) *client {
+	t.Helper()
+	c := &client{t: t, h: h}
+	if code, _, _ := c.do("POST", "/api/auth/login", fmt.Sprintf(`{"username":%q,"password":%q}`, user, pass)); code != 200 {
+		t.Fatalf("login %s: %d", user, code)
+	}
+	return c
+}
+
+func id(m map[string]any, key string) string { return fmt.Sprint(int64(m[key].(float64))) }
+
+func TestEveryProtectedRouteRequiresASession(t *testing.T) {
 	h := newAPI(t)
-	code, p := call(h, "POST", "/api/products", `{"sku":"x-1","name":"Widget","price":1000,"taxRateBp":1800,"stock":5}`)
+	anon := &client{t: t, h: h}
+	routes := [][2]string{
+		{"GET", "/api/products"}, {"POST", "/api/products"}, {"GET", "/api/products/1"}, {"PUT", "/api/products/1"},
+		{"DELETE", "/api/products/1"}, {"POST", "/api/sales"}, {"GET", "/api/sales"}, {"GET", "/api/sales/1"},
+		{"POST", "/api/sales/1/refunds"}, {"GET", "/api/reports/summary"}, {"GET", "/api/users"},
+		{"POST", "/api/users"}, {"PUT", "/api/users/1"}, {"GET", "/api/auth/me"}, {"POST", "/api/auth/logout"},
+		{"POST", "/api/auth/password"},
+	}
+	for _, r := range routes {
+		if code := anon.code(r[0], r[1], `{}`); code != 401 {
+			t.Errorf("%s %s without session = %d, want 401", r[0], r[1], code)
+		}
+	}
+	if code := anon.code("GET", "/api/health", ""); code != 200 {
+		t.Fatal("health must be public")
+	}
+	if code, body, _ := anon.do("GET", "/api/nope", ""); code != 404 || body["error"] == nil {
+		t.Fatalf("unknown api path: %d", code)
+	}
+}
+
+func TestLoginCookieAndLogout(t *testing.T) {
+	h := newAPI(t)
+	c := &client{t: t, h: h}
+	code, body, rec := c.do("POST", "/api/auth/login", `{"username":"admin","password":"admin123"}`)
+	if code != 200 || body["role"] != "admin" {
+		t.Fatalf("login: %d %v", code, body)
+	}
+	for _, leaked := range []string{"password", "passwordHash", "hash"} {
+		if _, ok := body[leaked]; ok {
+			t.Fatalf("response leaks %q", leaked)
+		}
+	}
+	ck := rec.Result().Cookies()[0]
+	if !ck.HttpOnly || ck.SameSite != http.SameSiteStrictMode || ck.Path != "/" || ck.MaxAge <= 0 {
+		t.Fatalf("cookie flags: %+v", ck)
+	}
+	if strings.Contains(rec.Body.String(), ck.Value) {
+		t.Fatal("the token must only travel in the cookie")
+	}
+	if code, me, _ := c.do("GET", "/api/auth/me", ""); code != 200 || me["username"] != "admin" {
+		t.Fatalf("me: %d", code)
+	}
+	old := c.cookie
+	if code := c.code("POST", "/api/auth/logout", ""); code != 204 {
+		t.Fatalf("logout: %d", code)
+	}
+	stale := &client{t: t, h: h, cookie: old}
+	if code := stale.code("GET", "/api/auth/me", ""); code != 401 {
+		t.Fatalf("a logged-out cookie must stop working, got %d", code)
+	}
+}
+
+func TestBadLoginsAndThrottle(t *testing.T) {
+	h := newAPI(t)
+	c := &client{t: t, h: h}
+	_, b1, _ := c.do("POST", "/api/auth/login", `{"username":"admin","password":"nope"}`)
+	_, b2, _ := c.do("POST", "/api/auth/login", `{"username":"ghost","password":"nope"}`)
+	if b1["error"] != b2["error"] {
+		t.Fatal("wrong password and unknown user must look the same")
+	}
+	for i := 0; i < 4; i++ {
+		c.code("POST", "/api/auth/login", `{"username":"admin","password":"nope"}`)
+	}
+	code, _, rec := c.do("POST", "/api/auth/login", `{"username":"admin","password":"admin123"}`)
+	if code != 429 || rec.Header().Get("Retry-After") == "" {
+		t.Fatalf("throttle: %d", code)
+	}
+}
+
+func TestRoleMatrix(t *testing.T) {
+	h := newAPI(t)
+	admin, cashier := login(t, h, "admin", "admin123"), login(t, h, "cashier", "cashier123")
+	_, p, _ := admin.do("POST", "/api/products", `{"sku":"m-1","name":"Matrix","price":1000,"taxRateBp":1800,"stock":10}`)
+	pid := id(p, "id")
+
+	type row struct {
+		method, path, body string
+		cashier, admin     int
+	}
+	checkout := `{"items":[{"productId":` + pid + `,"quantity":1}],"payment":"card"}`
+	rows := []row{
+		{"GET", "/api/products", "", 200, 200},
+		{"POST", "/api/products", `{"sku":"m-2","name":"Two","price":1,"stock":1}`, 403, 201},
+		{"PUT", "/api/products/" + pid, `{"sku":"m-1","name":"Matrix","price":1100,"stock":10}`, 403, 200},
+		{"GET", "/api/sales", "", 200, 200},
+		{"POST", "/api/sales", checkout, 201, 201},
+		{"GET", "/api/reports/summary", "", 403, 200},
+		{"GET", "/api/users", "", 403, 200},
+		{"POST", "/api/users", `{"username":"newbie","displayName":"N","password":"password1","role":"cashier"}`, 403, 201},
+		{"PUT", "/api/users/1", `{"displayName":"Boss"}`, 403, 200},
+		{"POST", "/api/sales/1/refunds", `{"items":[{"saleItemId":1,"quantity":1}],"reason":"x"}`, 403, -1},
+		{"DELETE", "/api/products/" + pid, "", 403, 204},
+	}
+	// the cashier name is recorded on the sale
+	if _, sale, _ := cashier.do("POST", "/api/sales", checkout); sale["cashierName"] != "Demo Cashier" {
+		t.Fatalf("cashier name: %v", sale["cashierName"])
+	}
+	for _, r := range rows {
+		if got := cashier.code(r.method, r.path, r.body); got != r.cashier {
+			t.Errorf("cashier %s %s = %d, want %d", r.method, r.path, got, r.cashier)
+		}
+		if r.admin >= 0 {
+			if got := admin.code(r.method, r.path, r.body); got != r.admin {
+				t.Errorf("admin %s %s = %d, want %d", r.method, r.path, got, r.admin)
+			}
+		}
+	}
+}
+
+func TestProductFlowAndConflicts(t *testing.T) {
+	h := newAPI(t)
+	admin := login(t, h, "admin", "admin123")
+	code, p, _ := admin.do("POST", "/api/products", `{"sku":"x-1","name":"Widget","price":1000,"taxRateBp":1800,"stock":5}`)
 	if code != 201 || p["sku"] != "X-1" {
 		t.Fatalf("create: %d %v", code, p)
 	}
-	if code, _ = call(h, "POST", "/api/products", `{"sku":"X-1","name":"Dup","price":1,"stock":1}`); code != 409 {
-		t.Fatalf("duplicate sku should be 409, got %d", code)
+	if code = admin.code("POST", "/api/products", `{"sku":"X-1","name":"Dup","price":1,"stock":1}`); code != 409 {
+		t.Fatalf("duplicate sku: %d", code)
 	}
-	id := int(p["id"].(float64))
-	body := `{"items":[{"productId":` + itoa(id) + `,"quantity":2}],"payment":"card"}`
-	code, sale := call(h, "POST", "/api/sales", body)
-	if code != 201 || sale["total"].(float64) != 2360 || sale["tax"].(float64) != 360 {
+	body := `{"items":[{"productId":` + id(p, "id") + `,"quantity":2}],"payment":"card"}`
+	code, sale, _ := admin.do("POST", "/api/sales", body)
+	if code != 201 || sale["total"].(float64) != 2360 || sale["status"] != "completed" {
 		t.Fatalf("checkout: %d %v", code, sale)
 	}
-	// 3 left: buying 4 must fail and leave stock untouched.
-	body = `{"items":[{"productId":` + itoa(id) + `,"quantity":4}],"payment":"card"}`
-	if code, _ = call(h, "POST", "/api/sales", body); code != 409 {
-		t.Fatalf("expected 409, got %d", code)
-	}
-	_, p = call(h, "GET", "/api/products/"+itoa(id), "")
-	if p["stock"].(float64) != 3 {
-		t.Fatalf("stock = %v", p["stock"])
-	}
-	code, rep := call(h, "GET", "/api/reports/summary?days=3", "")
-	if code != 200 || rep["salesCount"].(float64) != 1 {
-		t.Fatalf("report: %d %v", code, rep)
-	}
-	if code, _ = call(h, "DELETE", "/api/products/"+itoa(id), ""); code != 204 {
-		t.Fatalf("delete: %d", code)
+	body = `{"items":[{"productId":` + id(p, "id") + `,"quantity":4}],"payment":"card"}`
+	if code = admin.code("POST", "/api/sales", body); code != 409 {
+		t.Fatalf("insufficient stock: %d", code)
 	}
 }
 
-func itoa(n int) string { b, _ := json.Marshal(n); return string(b) }
+func TestRefundFlow(t *testing.T) {
+	h := newAPI(t)
+	admin := login(t, h, "admin", "admin123")
+	_, p, _ := admin.do("POST", "/api/products", `{"sku":"r-1","name":"Refundable","price":1000,"taxRateBp":1800,"stock":5}`)
+	pid := id(p, "id")
+	_, sale, _ := admin.do("POST", "/api/sales", `{"items":[{"productId":`+pid+`,"quantity":2}],"payment":"card","discountBp":1000}`)
+	sid := id(sale, "id")
+	itemID := id(sale["items"].([]any)[0].(map[string]any), "id")
+	refund := func(qty int, restock bool) (int, map[string]any) {
+		code, body, _ := admin.do("POST", "/api/sales/"+sid+"/refunds",
+			fmt.Sprintf(`{"items":[{"saleItemId":%s,"quantity":%d}],"reason":"customer changed mind","restock":%t}`, itemID, qty, restock))
+		return code, body
+	}
+
+	// worked example: 2 units, net 1800, tax 324 -> one unit refunds 900 + 162
+	code, r1 := refund(1, true)
+	if code != 201 || r1["total"].(float64) != 1062 || r1["method"] != "card" || r1["userName"] != "Demo Admin" {
+		t.Fatalf("refund 1: %d %v", code, r1)
+	}
+	_, got, _ := admin.do("GET", "/api/sales/"+sid, "")
+	if got["status"] != "partially_refunded" || len(got["refunds"].([]any)) != 1 || got["total"].(float64) != 2124 {
+		t.Fatalf("sale after refund must keep its totals: %v", got)
+	}
+	_, prod, _ := admin.do("GET", "/api/products/"+pid, "")
+	if prod["stock"].(float64) != 4 { // 5 - 2 sold + 1 restocked
+		t.Fatalf("stock: %v", prod["stock"])
+	}
+	if code, _ = refund(5, true); code != 400 {
+		t.Fatalf("over-refund must be 400, got %d", code)
+	}
+	if code, _ = refund(1, false); code != 201 {
+		t.Fatalf("second refund: %d", code)
+	}
+	_, got, _ = admin.do("GET", "/api/sales/"+sid, "")
+	if got["status"] != "refunded" {
+		t.Fatalf("status: %v", got["status"])
+	}
+	if code, _ = refund(1, true); code != 409 {
+		t.Fatalf("nothing left must be 409, got %d", code)
+	}
+	if code, _, _ := admin.do("POST", "/api/sales/"+sid+"/refunds", `{"items":[{"saleItemId":`+itemID+`,"quantity":1}],"reason":" "}`); code != 400 {
+		t.Fatalf("reason required: %d", code)
+	}
+	_, prod, _ = admin.do("GET", "/api/products/"+pid, "")
+	if prod["stock"].(float64) != 4 {
+		t.Fatalf("stock must be unchanged by failed refunds / restock=false: %v", prod["stock"])
+	}
+	// the report nets the refunds out: sale 2124 - refunds 2124 = 0
+	_, rep, _ := admin.do("GET", "/api/reports/summary?days=3", "")
+	if rep["revenue"].(float64) != 0 || rep["refunded"].(float64) != 2124 || rep["salesCount"].(float64) != 1 {
+		t.Fatalf("report: %v", rep)
+	}
+}
+
+func TestUserManagementOverAPI(t *testing.T) {
+	h := newAPI(t)
+	admin := login(t, h, "admin", "admin123")
+	code, u, _ := admin.do("POST", "/api/users", `{"username":"Maria","displayName":"Maria","password":"maria-pass","role":"cashier"}`)
+	if code != 201 || u["username"] != "maria" {
+		t.Fatalf("create: %d %v", code, u)
+	}
+	if code = admin.code("POST", "/api/users", `{"username":"maria","displayName":"X","password":"maria-pass","role":"cashier"}`); code != 409 {
+		t.Fatalf("duplicate: %d", code)
+	}
+	if code = admin.code("POST", "/api/users", `{"username":"weak","displayName":"X","password":"123","role":"cashier"}`); code != 400 {
+		t.Fatalf("weak password: %d", code)
+	}
+	adminID := "1"
+	if code = admin.code("PUT", "/api/users/"+adminID, `{"role":"cashier"}`); code != 400 {
+		t.Fatalf("self demotion: %d", code)
+	}
+	// a deactivated user's open session stops working immediately
+	maria := login(t, h, "maria", "maria-pass")
+	if code = maria.code("GET", "/api/auth/me", ""); code != 200 {
+		t.Fatal("maria should be in")
+	}
+	if code = admin.code("PUT", "/api/users/"+id(u, "id"), `{"active":false}`); code != 200 {
+		t.Fatal("deactivate")
+	}
+	if code = maria.code("GET", "/api/auth/me", ""); code != 401 {
+		t.Fatalf("deactivated user's session must end, got %d", code)
+	}
+	// own password change
+	if code = admin.code("POST", "/api/auth/password", `{"current":"wrong","new":"another-pass"}`); code != 400 {
+		t.Fatalf("wrong current: %d", code)
+	}
+	if code = admin.code("POST", "/api/auth/password", `{"current":"admin123","new":"another-pass"}`); code != 204 {
+		t.Fatalf("change password: %d", code)
+	}
+	login(t, h, "admin", "another-pass")
+}

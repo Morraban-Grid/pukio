@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log"
@@ -11,41 +12,220 @@ import (
 	"github.com/Morraban-Grid/pukio/backend/internal/domain"
 )
 
+const sessionCookie = "pukio_session"
+
+// Deps are the inbound ports the HTTP adapter drives.
+type Deps struct {
+	Products application.ProductUseCases
+	Sales    application.SaleUseCases
+	Refunds  application.RefundUseCases
+	Reports  application.ReportUseCases
+	Auth     application.AuthUseCases
+	Users    application.UserUseCases
+}
+
+type Options struct {
+	StaticDir    string // built SPA to serve for non-API paths
+	SecureCookie bool   // set the Secure flag (use behind HTTPS)
+}
+
 type Server struct {
-	products application.ProductUseCases
-	sales    application.SaleUseCases
-	reports  application.ReportUseCases
+	Deps
+	opts Options
 }
 
-func NewServer(p application.ProductUseCases, s application.SaleUseCases, r application.ReportUseCases) *Server {
-	return &Server{products: p, sales: s, reports: r}
+func NewServer(d Deps, o Options) *Server { return &Server{Deps: d, opts: o} }
+
+type ctxKey struct{}
+
+func currentUser(ctx context.Context) domain.User {
+	u, _ := ctx.Value(ctxKey{}).(domain.User)
+	return u
 }
 
-// Handler returns the API router. If staticDir is not empty the built SPA is
-// served for every non-API path.
-func (s *Server) Handler(staticDir string) http.Handler {
+// Handler returns the API router. Every /api route except health and login
+// requires a session; role checks are declared next to each route.
+func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	anyUser := func(h http.HandlerFunc) http.Handler { return s.authenticate(h) }
+	adminOnly := func(h http.HandlerFunc) http.Handler { return s.authenticate(requireAdmin(h)) }
+
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
-	mux.HandleFunc("GET /api/products", s.listProducts)
-	mux.HandleFunc("POST /api/products", s.createProduct)
-	mux.HandleFunc("GET /api/products/{id}", s.getProduct)
-	mux.HandleFunc("PUT /api/products/{id}", s.updateProduct)
-	mux.HandleFunc("DELETE /api/products/{id}", s.deleteProduct)
-	mux.HandleFunc("POST /api/sales", s.checkout)
-	mux.HandleFunc("GET /api/sales", s.listSales)
-	mux.HandleFunc("GET /api/sales/{id}", s.getSale)
-	mux.HandleFunc("GET /api/reports/summary", s.summary)
-	if staticDir != "" {
-		mux.Handle("/", spa(staticDir))
+	mux.HandleFunc("POST /api/auth/login", s.login)
+	mux.Handle("POST /api/auth/logout", anyUser(s.logout))
+	mux.Handle("GET /api/auth/me", anyUser(s.me))
+	mux.Handle("POST /api/auth/password", anyUser(s.changePassword))
+
+	mux.Handle("GET /api/products", anyUser(s.listProducts))
+	mux.Handle("GET /api/products/{id}", anyUser(s.getProduct))
+	mux.Handle("POST /api/products", adminOnly(s.createProduct))
+	mux.Handle("PUT /api/products/{id}", adminOnly(s.updateProduct))
+	mux.Handle("DELETE /api/products/{id}", adminOnly(s.deleteProduct))
+
+	mux.Handle("POST /api/sales", anyUser(s.checkout))
+	mux.Handle("GET /api/sales", anyUser(s.listSales))
+	mux.Handle("GET /api/sales/{id}", anyUser(s.getSale))
+	mux.Handle("POST /api/sales/{id}/refunds", adminOnly(s.refundSale))
+
+	mux.Handle("GET /api/reports/summary", adminOnly(s.summary))
+
+	mux.Handle("GET /api/users", adminOnly(s.listUsers))
+	mux.Handle("POST /api/users", adminOnly(s.createUser))
+	mux.Handle("PUT /api/users/{id}", adminOnly(s.updateUser))
+
+	// Unknown API paths must not fall through to the SPA.
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+	})
+	if s.opts.StaticDir != "" {
+		mux.Handle("/", spa(s.opts.StaticDir))
 	}
-	return cors(mux)
+	return securityHeaders(mux)
 }
+
+// ---- middleware ----
+
+func (s *Server) authenticate(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := r.Cookie(sessionCookie)
+		if err != nil {
+			writeError(w, domain.ErrUnauthenticated)
+			return
+		}
+		user, err := s.Auth.Authenticate(r.Context(), c.Value)
+		if err != nil {
+			s.clearCookie(w)
+			writeError(w, err)
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, user)))
+	})
+}
+
+func requireAdmin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !currentUser(r.Context()).IsAdmin() {
+			writeError(w, domain.ErrForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "same-origin")
+		if len(r.URL.Path) >= 4 && r.URL.Path[:4] == "/api" {
+			h.Set("Cache-Control", "no-store")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// ---- auth ----
+
+func (s *Server) setCookie(w http.ResponseWriter, token string) {
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: token, Path: "/", HttpOnly: true,
+		SameSite: http.SameSiteStrictMode, Secure: s.opts.SecureCookie,
+		MaxAge: int(application.SessionTTL.Seconds())})
+}
+
+func (s *Server) clearCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", HttpOnly: true,
+		SameSite: http.SameSiteStrictMode, Secure: s.opts.SecureCookie, MaxAge: -1})
+}
+
+func (s *Server) login(w http.ResponseWriter, r *http.Request) {
+	var dto loginDTO
+	if !decode(w, r, &dto) {
+		return
+	}
+	token, user, err := s.Auth.Login(r.Context(), dto.Username, dto.Password)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	s.setCookie(w, token)
+	writeJSON(w, http.StatusOK, toUserDTO(user))
+}
+
+func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(sessionCookie); err == nil {
+		if err := s.Auth.Logout(r.Context(), c.Value); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
+	s.clearCookie(w)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) me(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, toUserDTO(currentUser(r.Context())))
+}
+
+func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
+	var dto passwordDTO
+	if !decode(w, r, &dto) {
+		return
+	}
+	c, _ := r.Cookie(sessionCookie)
+	if err := s.Auth.ChangePassword(r.Context(), currentUser(r.Context()).ID, c.Value, dto.Current, dto.New); err != nil {
+		writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// ---- users ----
+
+func (s *Server) listUsers(w http.ResponseWriter, r *http.Request) {
+	list, err := s.Users.List(r.Context())
+	out := make([]userDTO, 0, len(list))
+	for _, u := range list {
+		out = append(out, toUserDTO(u))
+	}
+	respond(w, out, err, http.StatusOK)
+}
+
+func (s *Server) createUser(w http.ResponseWriter, r *http.Request) {
+	var dto createUserDTO
+	if !decode(w, r, &dto) {
+		return
+	}
+	u, err := s.Users.Create(r.Context(), application.CreateUserCommand{Username: dto.Username,
+		DisplayName: dto.DisplayName, Password: dto.Password, Role: domain.Role(dto.Role)})
+	respond(w, toUserDTO(u), err, http.StatusCreated)
+}
+
+func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var dto updateUserDTO
+	if !decode(w, r, &dto) {
+		return
+	}
+	cmd := application.UpdateUserCommand{ID: id, DisplayName: dto.DisplayName, Active: dto.Active, NewPassword: dto.NewPassword}
+	if dto.Role != nil {
+		role := domain.Role(*dto.Role)
+		cmd.Role = &role
+	}
+	u, err := s.Users.Update(r.Context(), currentUser(r.Context()).ID, cmd)
+	respond(w, toUserDTO(u), err, http.StatusOK)
+}
+
+// ---- products ----
 
 func (s *Server) listProducts(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	ps, err := s.products.List(r.Context(), application.ProductFilter{Search: q.Get("search"), Category: q.Get("category")})
+	ps, err := s.Products.List(r.Context(), application.ProductFilter{Search: q.Get("search"), Category: q.Get("category")})
 	respond(w, toProductDTOs(ps), err, http.StatusOK)
 }
 
@@ -54,7 +234,7 @@ func (s *Server) createProduct(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &dto) {
 		return
 	}
-	p, err := s.products.Create(r.Context(), dto.toDomain())
+	p, err := s.Products.Create(r.Context(), dto.toDomain())
 	respond(w, toProductDTO(p), err, http.StatusCreated)
 }
 
@@ -63,7 +243,7 @@ func (s *Server) getProduct(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	p, err := s.products.Get(r.Context(), id)
+	p, err := s.Products.Get(r.Context(), id)
 	respond(w, toProductDTO(p), err, http.StatusOK)
 }
 
@@ -77,7 +257,7 @@ func (s *Server) updateProduct(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dto.ID = id
-	p, err := s.products.Update(r.Context(), dto.toDomain())
+	p, err := s.Products.Update(r.Context(), dto.toDomain())
 	respond(w, toProductDTO(p), err, http.StatusOK)
 }
 
@@ -86,12 +266,14 @@ func (s *Server) deleteProduct(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := s.products.Deactivate(r.Context(), id); err != nil {
+	if err := s.Products.Deactivate(r.Context(), id); err != nil {
 		writeError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// ---- sales ----
 
 func (s *Server) checkout(w http.ResponseWriter, r *http.Request) {
 	var dto checkoutDTO
@@ -99,17 +281,17 @@ func (s *Server) checkout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cmd := application.CheckoutCommand{Payment: domain.PaymentMethod(dto.Payment),
-		DiscountBP: dto.DiscountBP, Tendered: domain.Money(dto.Tendered)}
+		DiscountBP: dto.DiscountBP, Tendered: domain.Money(dto.Tendered), Cashier: currentUser(r.Context())}
 	for _, it := range dto.Items {
 		cmd.Items = append(cmd.Items, application.CheckoutItem{ProductID: it.ProductID, Quantity: it.Quantity})
 	}
-	sale, err := s.sales.Checkout(r.Context(), cmd)
+	sale, err := s.Sales.Checkout(r.Context(), cmd)
 	respond(w, toSaleDTO(sale), err, http.StatusCreated)
 }
 
 func (s *Server) listSales(w http.ResponseWriter, r *http.Request) {
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	list, err := s.sales.List(r.Context(), limit)
+	list, err := s.Sales.List(r.Context(), limit)
 	out := make([]saleDTO, 0, len(list))
 	for _, sale := range list {
 		out = append(out, toSaleDTO(sale))
@@ -122,13 +304,30 @@ func (s *Server) getSale(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	sale, err := s.sales.Get(r.Context(), id)
+	sale, err := s.Sales.Get(r.Context(), id)
 	respond(w, toSaleDTO(sale), err, http.StatusOK)
+}
+
+func (s *Server) refundSale(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var dto refundRequestDTO
+	if !decode(w, r, &dto) {
+		return
+	}
+	cmd := application.RefundCommand{SaleID: id, Reason: dto.Reason, Restock: dto.Restock, User: currentUser(r.Context())}
+	for _, l := range dto.Items {
+		cmd.Lines = append(cmd.Lines, domain.RefundLine{SaleItemID: l.SaleItemID, Quantity: l.Quantity})
+	}
+	rf, err := s.Refunds.Refund(r.Context(), cmd)
+	respond(w, toRefundDTO(rf), err, http.StatusCreated)
 }
 
 func (s *Server) summary(w http.ResponseWriter, r *http.Request) {
 	days, _ := strconv.Atoi(r.URL.Query().Get("days"))
-	rep, err := s.reports.Summary(r.Context(), days)
+	rep, err := s.Reports.Summary(r.Context(), days)
 	respond(w, toReportDTO(rep), err, http.StatusOK)
 }
 
@@ -148,7 +347,7 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body: " + err.Error()})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
 		return false
 	}
 	return true
@@ -167,10 +366,17 @@ func writeError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, domain.ErrValidation):
 		status = http.StatusBadRequest
+	case errors.Is(err, domain.ErrUnauthenticated):
+		status = http.StatusUnauthorized
+	case errors.Is(err, domain.ErrForbidden):
+		status = http.StatusForbidden
 	case errors.Is(err, domain.ErrNotFound):
 		status = http.StatusNotFound
 	case errors.Is(err, domain.ErrConflict), errors.Is(err, domain.ErrInsufficientStock):
 		status = http.StatusConflict
+	case errors.Is(err, domain.ErrTooManyAttempts):
+		status = http.StatusTooManyRequests
+		w.Header().Set("Retry-After", "60")
 	}
 	msg := err.Error()
 	if status == http.StatusInternalServerError {
@@ -184,17 +390,4 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
-}
-
-func cors(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
-		if r.Method == http.MethodOptions {
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
 }

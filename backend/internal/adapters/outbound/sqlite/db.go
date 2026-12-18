@@ -9,7 +9,8 @@ import (
 	_ "modernc.org/sqlite" // pure Go driver, no CGO required
 )
 
-const schema = `
+// migrations are applied in order; the applied count is kept in PRAGMA user_version.
+var migrations = []string{`
 CREATE TABLE IF NOT EXISTS products (
 	id          INTEGER PRIMARY KEY AUTOINCREMENT,
 	sku         TEXT NOT NULL UNIQUE,
@@ -48,7 +49,55 @@ CREATE TABLE IF NOT EXISTS sale_items (
 );
 CREATE INDEX IF NOT EXISTS idx_sale_items_sale ON sale_items(sale_id);
 CREATE INDEX IF NOT EXISTS idx_sales_created ON sales(created_at);
-`
+`, `
+CREATE TABLE users (
+	id            INTEGER PRIMARY KEY AUTOINCREMENT,
+	username      TEXT NOT NULL UNIQUE,
+	display_name  TEXT NOT NULL,
+	role          TEXT NOT NULL CHECK (role IN ('admin','cashier')),
+	active        INTEGER NOT NULL DEFAULT 1,
+	password_hash TEXT NOT NULL,
+	created_at    TEXT NOT NULL
+);
+CREATE TABLE sessions (
+	id         INTEGER PRIMARY KEY AUTOINCREMENT,
+	token_hash TEXT NOT NULL UNIQUE,
+	user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	expires_at TEXT NOT NULL,
+	created_at TEXT NOT NULL
+);
+CREATE INDEX idx_sessions_user ON sessions(user_id);
+ALTER TABLE sales ADD COLUMN cashier_id INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE sales ADD COLUMN cashier_name TEXT NOT NULL DEFAULT '';
+CREATE TABLE refunds (
+	id         INTEGER PRIMARY KEY AUTOINCREMENT,
+	number     TEXT NOT NULL UNIQUE,
+	sale_id    INTEGER NOT NULL REFERENCES sales(id),
+	subtotal   INTEGER NOT NULL,
+	tax        INTEGER NOT NULL,
+	total      INTEGER NOT NULL,
+	reason     TEXT NOT NULL,
+	restock    INTEGER NOT NULL,
+	method     TEXT NOT NULL,
+	user_id    INTEGER NOT NULL,
+	user_name  TEXT NOT NULL,
+	created_at TEXT NOT NULL
+);
+CREATE INDEX idx_refunds_sale ON refunds(sale_id);
+CREATE INDEX idx_refunds_created ON refunds(created_at);
+CREATE TABLE refund_items (
+	id           INTEGER PRIMARY KEY AUTOINCREMENT,
+	refund_id    INTEGER NOT NULL REFERENCES refunds(id) ON DELETE CASCADE,
+	sale_item_id INTEGER NOT NULL REFERENCES sale_items(id),
+	product_id   INTEGER NOT NULL,
+	sku          TEXT NOT NULL,
+	name         TEXT NOT NULL,
+	quantity     INTEGER NOT NULL,
+	subtotal     INTEGER NOT NULL,
+	tax          INTEGER NOT NULL
+);
+CREATE INDEX idx_refund_items_refund ON refund_items(refund_id);
+`}
 
 // Open opens (and migrates) the database at dsn, e.g. "file:pukio.db" or ":memory:".
 func Open(dsn string) (*sql.DB, error) {
@@ -64,10 +113,35 @@ func Open(dsn string) (*sql.DB, error) {
 			return nil, fmt.Errorf("%s: %w", pragma, err)
 		}
 	}
-	if _, err := db.Exec(schema); err != nil {
+	if err := migrate(db); err != nil {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
 	return db, nil
+}
+
+func migrate(db *sql.DB) error {
+	var version int
+	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+		return err
+	}
+	for i := version; i < len(migrations); i++ {
+		tx, err := db.Begin()
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(migrations[i]); err != nil {
+			_ = tx.Rollback()
+			return fmt.Errorf("migration %d: %w", i+1, err)
+		}
+		if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", i+1)); err != nil {
+			_ = tx.Rollback()
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // executor is satisfied by both *sql.DB and *sql.Tx.

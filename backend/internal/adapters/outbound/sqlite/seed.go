@@ -98,8 +98,8 @@ func seedSales(ctx context.Context, db *sql.DB) error {
 			}
 			method := []string{"cash", "card", "card", "transfer"}[next(4)]
 			res, err := db.ExecContext(ctx,
-				`INSERT INTO sales (number,subtotal,discount,tax,total,payment,tendered,change_due,created_at)
-				 VALUES ('tmp',?,0,?,?,?,?,0,?)`, sub, tax, sub+tax, method, sub+tax, ts.Format(time.RFC3339))
+				`INSERT INTO sales (number,subtotal,discount,tax,total,payment,tendered,change_due,created_at,cashier_id,cashier_name)
+				 VALUES ('tmp',?,0,?,?,?,?,0,?,0,'Demo Cashier')`, sub, tax, sub+tax, method, sub+tax, ts.Format(time.RFC3339))
 			if err != nil {
 				return err
 			}
@@ -116,6 +116,63 @@ func seedSales(ctx context.Context, db *sql.DB) error {
 					return err
 				}
 			}
+		}
+	}
+	return seedRefunds(ctx, db)
+}
+
+// seedRefunds refunds one unit of the first item of every 17th sale so the
+// dashboard and the sales list show refunds. Stock is left untouched.
+func seedRefunds(ctx context.Context, db *sql.DB) error {
+	rows, err := db.QueryContext(ctx,
+		`SELECT s.id, s.payment, s.created_at, i.id, i.product_id, i.sku, i.name, i.quantity, i.subtotal, i.tax
+		 FROM sales s JOIN sale_items i ON i.id = (SELECT MIN(id) FROM sale_items WHERE sale_id = s.id)
+		 WHERE s.id % 17 = 0 ORDER BY s.id`)
+	if err != nil {
+		return err
+	}
+	type row struct {
+		saleID, itemID, productID, sub, tax int64
+		qty                                 int
+		method, created, sku, name          string
+	}
+	var list []row
+	for rows.Next() {
+		var r row
+		if err := rows.Scan(&r.saleID, &r.method, &r.created, &r.itemID, &r.productID, &r.sku, &r.name, &r.qty, &r.sub, &r.tax); err != nil {
+			rows.Close()
+			return err
+		}
+		list = append(list, r)
+	}
+	rows.Close()
+	reasons := []string{"Customer changed their mind", "Wrong item", "Product arrived damaged"}
+	for i, r := range list {
+		// one unit: exact amounts when the item had a single unit, else proportional
+		sub, tax := r.sub, r.tax
+		if r.qty > 1 {
+			sub, tax = (2*r.sub+int64(r.qty))/(2*int64(r.qty)), (2*r.tax+int64(r.qty))/(2*int64(r.qty))
+		}
+		ts, _ := time.Parse(time.RFC3339, r.created)
+		ts = ts.Add(2 * time.Hour)
+		if ts.After(time.Now()) {
+			ts = time.Now()
+		}
+		res, err := db.ExecContext(ctx,
+			`INSERT INTO refunds (number,sale_id,subtotal,tax,total,reason,restock,method,user_id,user_name,created_at)
+			 VALUES ('tmp',?,?,?,?,?,0,?,0,'Demo Admin',?)`,
+			r.saleID, sub, tax, sub+tax, reasons[i%len(reasons)], r.method, ts.Format(time.RFC3339))
+		if err != nil {
+			return err
+		}
+		id, _ := res.LastInsertId()
+		if _, err := db.ExecContext(ctx, "UPDATE refunds SET number=? WHERE id=?", "R-"+ts.Format("20060102")+"-"+pad5(id), id); err != nil {
+			return err
+		}
+		if _, err := db.ExecContext(ctx,
+			`INSERT INTO refund_items (refund_id,sale_item_id,product_id,sku,name,quantity,subtotal,tax) VALUES (?,?,?,?,?,1,?,?)`,
+			id, r.itemID, r.productID, r.sku, r.name, sub, tax); err != nil {
+			return err
 		}
 	}
 	return nil

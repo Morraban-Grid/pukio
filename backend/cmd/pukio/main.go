@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Morraban-Grid/pukio/backend/internal/adapters/inbound/httpapi"
+	"github.com/Morraban-Grid/pukio/backend/internal/adapters/outbound/security"
 	"github.com/Morraban-Grid/pukio/backend/internal/adapters/outbound/sqlite"
 	"github.com/Morraban-Grid/pukio/backend/internal/application"
 )
@@ -32,24 +33,45 @@ func main() {
 		log.Fatalf("open database: %v", err)
 	}
 	defer db.Close()
-	if env("PUKIO_SEED", "false") == "true" {
+	seed := env("PUKIO_SEED", "false") == "true"
+	if seed {
 		if err := sqlite.SeedDemo(context.Background(), db); err != nil {
 			log.Fatalf("seed: %v", err)
 		}
 	}
 
 	clock := application.SystemClock{}
-	productRepo := sqlite.NewProductRepository(db)
-	saleRepo := sqlite.NewSaleRepository(db)
-	reportRepo := sqlite.NewReportRepository(db)
+	hasher, tokens := security.NewBcryptHasher(), security.RandomTokens{}
+	productRepo, saleRepo := sqlite.NewProductRepository(db), sqlite.NewSaleRepository(db)
+	refundRepo, reportRepo := sqlite.NewRefundRepository(db), sqlite.NewReportRepository(db)
+	userRepo, sessionRepo := sqlite.NewUserRepository(db), sqlite.NewSessionRepository(db)
 	tx := sqlite.NewTxManager(db)
 
-	api := httpapi.NewServer(
-		application.NewProductService(productRepo, clock),
-		application.NewSaleService(productRepo, saleRepo, tx, clock),
-		application.NewReportService(reportRepo, clock),
-	)
-	srv := &http.Server{Addr: addr, Handler: api.Handler(staticDir), ReadHeaderTimeout: 5 * time.Second}
+	users := application.NewUserService(userRepo, sessionRepo, hasher, clock)
+	res, err := users.Bootstrap(context.Background(), application.BootstrapOptions{
+		Username: os.Getenv("PUKIO_ADMIN_USER"), Password: os.Getenv("PUKIO_ADMIN_PASSWORD"), Demo: seed})
+	if err != nil {
+		log.Fatalf("bootstrap users: %v", err)
+	}
+	if res.Created {
+		if seed {
+			log.Printf("demo users created: admin / admin123 and cashier / cashier123 (demo only!)")
+		} else if res.GeneratedPassword != "" {
+			log.Printf("initial admin created. username: %s  password: %s  (shown once, change it after signing in)", res.Username, res.GeneratedPassword)
+		} else {
+			log.Printf("initial admin %q created from the environment", res.Username)
+		}
+	}
+
+	api := httpapi.NewServer(httpapi.Deps{
+		Products: application.NewProductService(productRepo, clock),
+		Sales:    application.NewSaleService(productRepo, saleRepo, refundRepo, tx, clock),
+		Refunds:  application.NewRefundService(productRepo, saleRepo, refundRepo, tx, clock),
+		Reports:  application.NewReportService(reportRepo, clock),
+		Auth:     application.NewAuthService(userRepo, sessionRepo, hasher, tokens, clock),
+		Users:    users,
+	}, httpapi.Options{StaticDir: staticDir, SecureCookie: env("PUKIO_COOKIE_SECURE", "false") == "true"})
+	srv := &http.Server{Addr: addr, Handler: api.Handler(), ReadHeaderTimeout: 5 * time.Second}
 
 	go func() {
 		log.Printf("Pukio listening on %s", addr)
