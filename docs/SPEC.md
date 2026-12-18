@@ -22,6 +22,8 @@ history and receipts, dashboard reports, single-currency (USD display) single-st
 
 **Added in v1.5:** store settings and receipt printing (thermal 58/80 mm or A4) from the browser.
 
+**Added in v1.6:** comparison of the dashboard with the previous period.
+
 **Out of scope:** multi-store, label printing, direct ESC/POS or USB printer drivers (printing goes through the browser's print dialog), camera-based scanning, offline mode,
 multi-currency, payment gateway integration, password recovery by email, two-factor auth.
 
@@ -154,6 +156,18 @@ multi-currency, payment gateway integration, password recovery by email, two-fac
 | FR-79 | Export what you see | The dashboard has *Export sales* and *Export refunds* buttons that download the CSV of the selected range (same rules as FR-61..FR-63). |
 | FR-80 | Calendar days | Days are calendar days of the server's local time zone, the same ones stored in `created_at`; this is documented. |
 
+### Comparison with the previous period (v1.6)
+| ID | Requirement | Acceptance criteria |
+|---|---|---|
+| FR-130 | Compare parameter | `GET /api/reports/summary?compare=previous` (combinable with `days` or `from`/`to`) adds a `previous` object to the response. Any other value of `compare` -> 400. Without the parameter the response has no `previous` (`null`). |
+| FR-131 | Previous period | The period of the same length that ends the day before `from`: for `2026-03-08..2026-03-14` (7 days) it is `2026-03-01..2026-03-07`. `previous` reports its own effective `from`, `to` and `days`. The previous period is not limited to 366 days back and may be entirely before the first sale. |
+| FR-132 | Same rules | `previous` holds `revenue`, `subtotal`, `tax`, `discount`, `refunded`, `refundCount`, `salesCount` and `avgTicket`, calculated exactly like the main period (net of refunds, sales by sale date, refunds by refund date). Comparing the same dates with a different pivot never changes the main period's figures. |
+| FR-133 | Change calculation | The change of a KPI is `(current - previous) / |previous|` as a percentage rounded to one decimal (half away from zero), computed in the client by a pure function. Previous = 0 and current = 0 -> *no change*; previous = 0 and current <> 0 -> *new* (no percentage, never infinity or NaN). |
+| FR-134 | Direction is meaningful | More revenue, sales, average ticket and tax is good (green); more refunds is bad (red). A change of 0 is neutral (grey). Colour is never the only signal: the arrow and the sign are always shown (a screen reader hears "up 12.5 %"). |
+| FR-135 | Dashboard UI | A *Compare with previous period* switch (off by default, kept in the URL as `compare=previous`) shows, under each KPI, the arrow, the percentage and the previous value, and the period compared against ("vs Mar 1 - Mar 7"). |
+| FR-136 | Chart overlay | With the comparison on, the chart shows the previous period as a thin outline marker per bucket (day, week or month aligned by position), with the previous value in the tooltip. |
+| FR-137 | Robust | Changing the range or the switch while a request is running never shows stale data; an invalid `compare` in the URL is ignored. |
+
 
 ## 3. Non-functional requirements
 
@@ -186,6 +200,7 @@ multi-currency, payment gateway integration, password recovery by email, two-fac
 | UI-09 | Export (admin) | Products page: *Export CSV*. Sales page: From/To date inputs plus *Export sales* and *Export refunds*. Errors are shown; the file downloads without leaving the page. |
 | UI-10 | Barcode scan (POS) | *Scan barcode* field with a status line and a mute button; product tiles and the Products table show the barcode; the product form has the barcode field and *Generate*. |
 | UI-11 | Printing | Receipt dialog: *Print*, *Print refund slip* per refund, paper size selector and *Print automatically after each sale*. *Settings* page (admin): store information and *Print test receipt*. |
+| UI-12 | Comparison | Dashboard: *Compare with previous period* switch; each KPI shows arrow, percentage and previous value; the chart shows the previous period as outline markers. |
 
 ## 5. API contract
 

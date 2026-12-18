@@ -91,6 +91,14 @@ range rules live in the application layer. The frontend keeps the range in the U
 the daily series into days, weeks or months for display (pure, unit-tested logic in
 `frontend/src/domain/dateRange.ts`).
 
+### Comparison with the previous period
+
+`ReportQuery.Compare` makes `ReportService` resolve a second range (same length, ending the day
+before `from`) and run the same `ReportRepository.Summary` for it, keeping only the KPIs in
+`Report.Previous`. No new port or query is needed, so both periods follow identical rules. The
+percentage, the "new" and "no change" cases and the direction (good or bad) are pure client
+functions (`frontend/src/domain/compare.ts`, unit-tested).
+
 ## Barcode scanning
 
 Barcode rules (normalization, GTIN check digit, equivalent forms) are pure domain code

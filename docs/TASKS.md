@@ -194,7 +194,18 @@ Status legend: `[x]` done and verified, `[ ]` pending. Each task references the 
 - [x] T-160 Playwright: print media emulation, widths, one-page PDF, auto-print, refund slip, roles; screenshots.
 - [x] T-161 README update, final audit, commit and push.
 
+## Phase 11 - Comparison with the previous period (v1.6)
+
+- [x] T-170 Specify FR-130..FR-137 and UI-12; update `ARCHITECTURE.md`.
+- [ ] T-171 Backend: `Report.Previous`, `ReportQuery.Compare`, previous-range resolution in `ReportService` (FR-130..FR-132).
+- [ ] T-172 HTTP: `compare=previous` parameter and `previous` in the DTO; 400 on invalid values (FR-130).
+- [ ] T-173 Backend tests: service (ranges, month boundaries, DST, leap year), API, consistency with a separate query (FR-131, FR-132).
+- [ ] T-174 Frontend pure logic: change calculation and direction (+ unit tests) (FR-133, FR-134).
+- [ ] T-175 Dashboard: switch, URL state, KPI deltas, chart markers (FR-135..FR-137).
+- [ ] T-176 Playwright: toggle, URL, values equal a separate request, empty previous period; screenshot.
+- [ ] T-177 README update, final audit, commit and push.
+
 ## Future
 - Camera-based barcode scanning, label printing, direct ESC/POS/USB printing and a scannable receipt barcode,
-  comparison with the previous period, multi-store,
+  multi-store, comparison with the same period last year,
   PostgreSQL adapter, password recovery, two-factor authentication.
