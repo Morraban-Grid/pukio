@@ -96,6 +96,31 @@ Status legend: `[x]` done and verified, `[ ]` pending. Each task references the 
 - [x] T-84 Update README and Docker/CI configuration for the new variables.
 - [x] T-85 Final audit against the spec; commit and push.
 
+## Phase 7 - CSV export (v1.2)
+
+### 7.0 Specification
+- [x] T-90 Specify FR-60..FR-68 and UI-09 in `SPEC.md`; update `ARCHITECTURE.md`.
+
+### 7.1 Backend
+- [ ] T-91 Domain: `DateRange` validation, `SaleLine` / `RefundLine` read models, status from counts (FR-63).
+- [ ] T-92 Application: `ExportService` and ports (FR-60..FR-62).
+- [ ] T-93 SQLite: `ExportRepository` queries (FR-61, FR-62, FR-68).
+- [ ] T-94 HTTP: CSV encoder (BOM, CRLF, decimals, formula guard) (FR-64, FR-66).
+- [ ] T-95 HTTP: export routes, headers, file names, admin-only (FR-65, FR-67).
+
+### 7.2 Tests
+- [ ] T-96 Domain and encoder tests: date range, quoting, formula guard, number formatting.
+- [ ] T-97 Repository test: line rows, refunded quantity, date filter, consistency with totals (FR-68).
+- [ ] T-98 API tests: content, headers, BOM, 401/403, 400 on bad dates, filter.
+
+### 7.3 Frontend
+- [ ] T-99 Download helper with error handling and file name parsing (+ unit test).
+- [ ] T-100 Export buttons and date inputs (UI-09).
+
+### 7.4 Delivery
+- [ ] T-101 Playwright: download and assert CSV content; screenshot.
+- [ ] T-102 README update, final audit, commit and push.
+
 ## Future
 - Barcode scanning, receipt printing, CSV export and date-range reports, multi-store,
   PostgreSQL adapter, password recovery, two-factor authentication.

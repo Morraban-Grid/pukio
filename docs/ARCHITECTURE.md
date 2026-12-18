@@ -32,9 +32,9 @@ Dependencies point **inward only**: adapters -> application -> domain.
 ## Ports
 
 - **Inbound (driving):** `ProductUseCases`, `SaleUseCases`, `RefundUseCases`, `ReportUseCases`,
-  `AuthUseCases`, `UserUseCases`.
+  `AuthUseCases`, `UserUseCases`, `ExportUseCases`.
 - **Outbound (driven):** `ProductRepository`, `SaleRepository`, `RefundRepository`,
-  `ReportRepository`, `UserRepository`, `SessionRepository`, `PasswordHasher`,
+  `ReportRepository`, `ExportRepository`, `UserRepository`, `SessionRepository`, `PasswordHasher`,
   `TokenGenerator`, `TxManager`, `Clock`.
 
 Swapping SQLite for PostgreSQL, or HTTP for gRPC or a CLI, means writing a new adapter;
@@ -82,6 +82,14 @@ total    = sum(net) + sum(tax)
 5. Sale status (`completed`, `partially_refunded`, `refunded`) is derived, never stored, so it
    cannot drift. Reports subtract refunds by refund date.
 
+## CSV export
+
+The *data* is a use case; the *format* is an adapter concern. `ExportService` validates the
+`DateRange` (domain) and returns read models (`SaleLine`, `RefundLine`, products) from the
+`ExportRepository` port. The HTTP adapter encodes them as CSV (`csv.go`): BOM, CRLF, decimal
+money, and the spreadsheet-formula guard. Adding another format (e.g. XLSX) means another
+adapter over the same use case.
+
 ## Checkout flow
 
 1. `POST /api/sales` -> HTTP adapter validates the DTO and calls `SaleUseCases.Checkout`.
@@ -105,6 +113,9 @@ total    = sum(net) + sum(tax)
 | GET | `/api/sales`, `/api/sales/{id}` | History and receipt (with status and refunds) - any user |
 | POST | `/api/sales/{id}/refunds` | Refund items - admin |
 | GET | `/api/reports/summary?days=7` | KPIs, daily series, top products, low stock - admin |
+| GET | `/api/export/products.csv` | CSV of all products - admin |
+| GET | `/api/export/sales.csv?from=&to=` | CSV of sale lines - admin |
+| GET | `/api/export/refunds.csv?from=&to=` | CSV of refunded lines - admin |
 | GET / POST | `/api/users` | List / create users - admin |
 | PUT | `/api/users/{id}` | Update name, role, active, reset password - admin |
 
