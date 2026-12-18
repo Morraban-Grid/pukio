@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import { useAsync } from "../components/useAsync";
+import { alignByPosition, describeChange } from "../domain/compare";
 import {
   bucketSeries, matchPreset, parseISODate, presetRange, presets, rangeFromParams, validateRange, type PresetId,
 } from "../domain/dateRange";
@@ -16,7 +17,8 @@ export default function Dashboard() {
   const range = rangeFromParams(params, now);
   const selected = matchPreset(range, now);
 
-  const { data: r, error, loading } = useAsync(() => api.report(range.from, range.to), [range.from, range.to]);
+  const compare = params.get("compare") === "previous"; // anything else is ignored
+  const { data: r, error, loading } = useAsync(() => api.report(range.from, range.to, compare), [range.from, range.to, compare]);
 
   // Custom range inputs follow the active range (presets, back button, links).
   const [draft, setDraft] = useState(range);
@@ -25,7 +27,8 @@ export default function Dashboard() {
 
   const [exportMsg, setExportMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const choose = (from: string, to: string) => setParams({ from, to });
+  const choose = (from: string, to: string) => setParams(compare ? { from, to, compare: "previous" } : { from, to });
+  const toggleCompare = (on: boolean) => setParams(on ? { from: range.from, to: range.to, compare: "previous" } : { from: range.from, to: range.to });
   const pickPreset = (id: PresetId) => { const x = presetRange(id, now); choose(x.from, x.to); };
   const apply = () => {
     const err = validateRange(draft);
@@ -49,6 +52,7 @@ export default function Dashboard() {
         <span className="muted" data-testid="range-label">
           {range.from === range.to ? longDate(range.from) : `${longDate(range.from)} – ${longDate(range.to)}`}
           {r && ` · ${r.days} day${r.days === 1 ? "" : "s"}`}
+          {compare && r?.previous && <> · vs {longDate(r.previous.from)} – {longDate(r.previous.to)}</>}
         </span>
       </header>
       <section className="card range-bar" aria-label="Date range">
@@ -59,6 +63,10 @@ export default function Dashboard() {
             </button>
           ))}
         </div>
+        <label className="check compare-switch">
+          <input type="checkbox" checked={compare} onChange={(e) => toggleCompare(e.target.checked)} />
+          Compare with previous period
+        </label>
         <div className="range-custom">
           <label className="inline-field">From
             <input className="input" type="date" value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value })} />
@@ -80,13 +88,18 @@ export default function Dashboard() {
   const { granularity, buckets } = bucketSeries(r.daily);
   const max = Math.max(1, ...buckets.map((b) => b.revenue));
   const days = `${r.days} day${r.days === 1 ? "" : "s"}`;
+  const prev = compare ? r.previous : null;
   const kpis = [
-    { label: `Net revenue (${days})`, value: formatMoney(r.revenue) },
-    { label: "Sales", value: String(r.salesCount) },
-    { label: "Average ticket", value: formatMoney(r.avgTicket) },
-    { label: "Tax collected", value: formatMoney(r.tax) },
-    { label: `Refunded (${r.refundCount})`, value: formatMoney(r.refunded), danger: r.refunded > 0 },
+    { label: `Net revenue (${days})`, value: formatMoney(r.revenue), cur: r.revenue, was: prev?.revenue, better: true, fmt: formatMoney },
+    { label: "Sales", value: String(r.salesCount), cur: r.salesCount, was: prev?.salesCount, better: true, fmt: String },
+    { label: "Average ticket", value: formatMoney(r.avgTicket), cur: r.avgTicket, was: prev?.avgTicket, better: true, fmt: formatMoney },
+    { label: "Tax collected", value: formatMoney(r.tax), cur: r.tax, was: prev?.tax, better: true, fmt: formatMoney },
+    { label: `Refunded (${r.refundCount})`, value: formatMoney(r.refunded), danger: r.refunded > 0, cur: r.refunded, was: prev?.refunded, better: false, fmt: formatMoney },
   ];
+  const prevBuckets = prev ? bucketSeries(prev.daily).buckets : [];
+  const pairs = alignByPosition(buckets, prevBuckets);
+  const prevMax = Math.max(0, ...prevBuckets.map((b) => b.revenue));
+  const scale = Math.max(max, prevMax);
 
   return (
     <div className={loading ? "dim" : ""}>
@@ -97,6 +110,16 @@ export default function Dashboard() {
           <div className="card kpi" key={k.label}>
             <span className="muted">{k.label}</span>
             <strong className={k.danger ? "refund-amount" : ""}>{k.value}</strong>
+            {prev && k.was !== undefined && (() => {
+              const c = describeChange(k.cur, k.was, k.better);
+              return (
+                <span className={`delta ${c.tone}`} data-testid="delta">
+                  <span aria-hidden="true">{c.arrow} {c.text}</span>
+                  <span className="sr-only">{c.spoken}</span>
+                  <span className="muted small"> vs {k.fmt(k.was)}</span>
+                </span>
+              );
+            })()}
           </div>
         ))}
       </section>
@@ -104,14 +127,18 @@ export default function Dashboard() {
         <div className="card">
           <h2>Revenue by {granularity}</h2>
           <div className={`chart ${buckets.length > 14 ? "dense" : ""}`} role="img" aria-label={`Revenue by ${granularity}`}>
-            {buckets.map((b, i) => (
-              <div className="bar-col" key={i} title={`${b.title}: ${formatMoney(b.revenue)} · ${b.sales} sale${b.sales === 1 ? "" : "s"}`}>
+            {pairs.map(({ current: b, previous: p }, i) => (
+              <div className="bar-col" key={i} title={`${b.title}: ${formatMoney(b.revenue)} · ${b.sales} sale${b.sales === 1 ? "" : "s"}${p ? `\nPrevious (${p.title}): ${formatMoney(p.revenue)}` : ""}`}>
                 <span className="bar-val">{formatMoney(b.revenue)}</span>
-                <div className={`bar ${b.revenue < 0 ? "neg" : ""}`} style={{ height: `${(Math.max(0, b.revenue) / max) * 100}%` }} />
+                <div className="bar-area">
+                  <div className={`bar ${b.revenue < 0 ? "neg" : ""}`} style={{ height: `${(Math.max(0, b.revenue) / scale) * 100}%` }} />
+                  {p && <div className="prev-marker" data-testid="prev-marker" style={{ bottom: `${(Math.max(0, p.revenue) / scale) * 100}%` }} />}
+                </div>
                 <span className="bar-label">{b.label}</span>
               </div>
             ))}
           </div>
+          {prev && <p className="chart-legend"><span><i />Previous period ({longDate(prev.from)} – {longDate(prev.to)})</span></p>}
         </div>
         <div className="card">
           <h2>Top products</h2>

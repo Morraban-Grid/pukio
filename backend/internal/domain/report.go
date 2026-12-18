@@ -29,6 +29,7 @@ type PeriodSummary struct {
 	RefundCount int
 	SalesCount  int
 	AvgTicket   Money
+	Daily       []DailyTotal
 }
 
 // Report is a read model with the key sales indicators of a period.

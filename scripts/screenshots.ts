@@ -154,6 +154,48 @@ assert.equal(dl.suggestedFilename(), `pukio-sales-${isoToday}_${isoToday}.csv`);
 await page.getByRole("button", { name: "Last 7 days" }).click();
 await waitBars(7);
 
+// Comparison with the previous period
+assert.equal(await page.getByTestId("delta").count(), 0, "no comparison by default");
+assert.equal(await page.getByLabel("Compare with previous period").isChecked(), false);
+await page.getByLabel("Compare with previous period").click(); // the URL (router transition) decides the state
+await page.waitForFunction(() => document.querySelectorAll("[data-testid=delta]").length === 5);
+assert.ok(page.url().includes("compare=previous"), "the switch lives in the URL");
+assert.equal(await page.getByTestId("prev-marker").count(), 7, "one marker per day");
+const week = await page.evaluate(async () => (await fetch("/api/reports/summary?compare=previous")).json());
+assert.ok((await page.getByTestId("range-label").textContent())?.includes("vs"), "the header names the compared period");
+const money = (c: number) => `$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}`;
+const pctText = (cur: number, was: number) => {
+  const v = Math.round(Math.abs((cur - was) / Math.abs(was)) * 1000) / 10;
+  return `${cur >= was ? "+" : "−"}${v.toFixed(1)}%`;
+};
+const revenueCard = (await page.locator(".kpi").first().textContent()) ?? "";
+assert.ok(week.previous.revenue > 0, "the demo data has sales in the previous week");
+assert.ok(revenueCard.includes(pctText(week.revenue, week.previous.revenue)), `revenue change ${pctText(week.revenue, week.previous.revenue)} in "${revenueCard}"`);
+assert.ok(revenueCard.includes(`vs ${money(week.previous.revenue)}`), "shows the previous value");
+const separate = await page.evaluate(async ([f, t]) => (await fetch(`/api/reports/summary?from=${f}&to=${t}`)).json(), [week.previous.from, week.previous.to]);
+assert.equal(week.previous.revenue, separate.revenue, "previous equals a separate request for those dates");
+await shot("dashboard-compare");
+// the switch survives presets and reloads, and turns off cleanly
+await page.getByRole("button", { name: "Last 30 days" }).click();
+await page.waitForFunction(() => document.querySelectorAll("[data-testid=prev-marker]").length === 30 && document.querySelectorAll(".bar-col").length === 30);
+assert.ok(page.url().includes("compare=previous"));
+await page.reload();
+await page.waitForSelector("[data-testid=delta]");
+assert.equal(await page.getByLabel("Compare with previous period").isChecked(), true);
+await page.getByLabel("Compare with previous period").click();
+await page.waitForFunction(() => document.querySelectorAll("[data-testid=delta]").length === 0);
+assert.ok(!page.url().includes("compare"));
+// nothing sold in either period: no change, never NaN or Infinity
+await page.goto(`${base}/?from=2020-01-08&to=2020-01-14&compare=previous`);
+await page.waitForFunction(() => document.querySelectorAll("[data-testid=delta]").length === 5);
+assert.ok((await page.locator(".kpis").first().textContent())?.includes("no change"));
+assert.doesNotMatch((await page.locator(".kpis").first().textContent()) ?? "", /NaN|Infinity/);
+// invalid values in the URL are ignored
+await page.goto(`${base}/?compare=bogus`);
+await waitBars(7);
+assert.equal(await page.getByLabel("Compare with previous period").isChecked(), false);
+assert.equal(await page.getByTestId("delta").count(), 0);
+
 // Point of sale: build a cart, apply a discount, pay by card
 await page.getByRole("link", { name: "Point of Sale" }).click();
 await page.waitForSelector(".tile");

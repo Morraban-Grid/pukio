@@ -107,6 +107,23 @@ export interface Report {
   daily: { date: string; revenue: number; tax: number; sales: number }[];
   topProducts: { sku: string; name: string; units: number; revenue: number }[];
   lowStock: Product[];
+  /** Present only when the comparison was requested. */
+  previous: PreviousPeriod | null;
+}
+
+export interface PreviousPeriod {
+  from: string;
+  to: string;
+  days: number;
+  revenue: number;
+  subtotal: number;
+  tax: number;
+  discount: number;
+  refunded: number;
+  refundCount: number;
+  salesCount: number;
+  avgTicket: number;
+  daily: Report["daily"];
 }
 
 export interface StoreSettings {

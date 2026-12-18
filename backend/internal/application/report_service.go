@@ -51,7 +51,7 @@ func (s *ReportService) Summary(ctx context.Context, q ReportQuery) (domain.Repo
 		rep.Previous = &domain.PeriodSummary{
 			From: prevFrom.Format(dateLayout), To: prevTo.Format(dateLayout), Days: rep.Days,
 			Revenue: prev.Revenue, Subtotal: prev.Subtotal, Tax: prev.Tax, Discount: prev.Discount,
-			Refunded: prev.Refunded, RefundCount: prev.RefundCount, SalesCount: prev.SalesCount, AvgTicket: prev.AvgTicket,
+			Refunded: prev.Refunded, RefundCount: prev.RefundCount, SalesCount: prev.SalesCount, AvgTicket: prev.AvgTicket, Daily: prev.Daily,
 		}
 	}
 	return rep, nil

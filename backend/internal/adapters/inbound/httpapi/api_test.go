@@ -531,6 +531,9 @@ func TestReportComparisonAPI(t *testing.T) {
 	if prev == nil || prev["from"] != prevFrom || prev["to"] != prevTo || prev["days"].(float64) != 7 {
 		t.Fatalf("previous range: %v", cmp["previous"])
 	}
+	if d, _ := prev["daily"].([]any); len(d) != 7 {
+		t.Fatalf("previous has its own zero-filled daily series: %v", prev["daily"])
+	}
 	if prev["revenue"].(float64) != 0 || prev["salesCount"].(float64) != 0 {
 		t.Fatalf("nothing was sold before: %v", prev)
 	}

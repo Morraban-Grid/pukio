@@ -82,7 +82,7 @@ func seedSales(ctx context.Context, db *sql.DB) error {
 		seed = seed*1664525 + 1013904223
 		return int(seed>>16) % n
 	}
-	salesPerDay := []int{9, 12, 8, 14, 11, 16, 13} // oldest -> today
+	salesPerDay := []int{6, 8, 5, 9, 7, 10, 8, 9, 12, 8, 14, 11, 16, 13} // two weeks, oldest -> today (the older week feeds the period comparison)
 	for d, count := range salesPerDay {
 		day := time.Now().AddDate(0, 0, -(len(salesPerDay) - 1 - d))
 		for i := 0; i < count; i++ {

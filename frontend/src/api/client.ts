@@ -30,10 +30,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
-function dateQuery(from: string, to: string): string {
+function dateQuery(from: string, to: string, compare = false): string {
   const q = new URLSearchParams();
   if (from) q.set("from", from);
   if (to) q.set("to", to);
+  if (compare) q.set("compare", "previous");
   const text = q.toString();
   return text ? `?${text}` : "";
 }
@@ -109,5 +110,5 @@ export const api = {
   exportSales: (from: string, to: string) => downloadCsv(`/export/sales.csv${dateQuery(from, to)}`, "pukio-sales.csv"),
   exportRefunds: (from: string, to: string) => downloadCsv(`/export/refunds.csv${dateQuery(from, to)}`, "pukio-refunds.csv"),
   // reports (admin)
-  report: (from: string, to: string) => request<Report>(`/reports/summary${dateQuery(from, to)}`),
+  report: (from: string, to: string, compare = false) => request<Report>(`/reports/summary${dateQuery(from, to, compare)}`),
 };

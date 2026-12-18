@@ -30,6 +30,12 @@ Searchable product grid, cart, order discount, payment method and live totals wi
 
 ![Point of Sale](docs/screenshots/pos.png)
 
+### Comparison with the previous period
+Switch on **Compare with previous period** to see every KPI against the period of the same length right before it,
+with the change, the previous value and the previous period drawn on the chart.
+
+![Dashboard compared with the previous period](docs/screenshots/dashboard-compare.png)
+
 ### Receipt printing
 Print any receipt or refund slip from the receipt dialog on 58 mm or 80 mm thermal paper or A4. The paper size and
 auto-print are remembered per device. Admins set the store name, address, phone, tax ID and footer in **Settings**.
@@ -91,6 +97,16 @@ Catalog management with search, stock levels and per-product tax rates (read-onl
 - **Dashboard by date range** (up to 366 days) with presets, a shareable URL and one-click export of the range
 - Dashboard with revenue, average ticket, tax collected, refunds, top products and low stock
 - **CSV export** of products, sale lines and refunds with a date-range filter (opens correctly in Excel and Sheets)
+
+## Comparing periods
+
+On the dashboard, **Compare with previous period** (off by default, kept in the URL as `compare=previous`) adds to each
+KPI an arrow, the percentage change and the previous value. For `Mar 8 - Mar 14` the previous period is
+`Mar 1 - Mar 7`. More revenue, sales, ticket or tax is green; more refunds is red; both come with an arrow and a sign,
+so colour is never the only signal. When the previous value is 0 it says *new* (or *no change* if both are 0) instead
+of an infinite percentage. The chart marks the previous period with a dark line per bar, matched by position.
+
+`GET /api/reports/summary?compare=previous` returns the extra `previous` object (KPIs and daily series).
 
 ## Printing receipts
 
