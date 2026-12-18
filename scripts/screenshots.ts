@@ -81,6 +81,65 @@ assert.equal(await page.locator(".kpi").count(), 5);
 assert.ok((await page.locator(".kpi").last().textContent())?.includes("Refunded"));
 await shot("dashboard");
 
+// Dashboard by date range
+const bars = () => page.locator(".bar-col").count();
+const waitBars = (n: number) => page.waitForFunction((x: number) => document.querySelectorAll(".bar-col").length === x, n);
+const isoToday = new Date().toLocaleDateString("en-CA");
+const daysAgo = (n: number) => new Date(Date.now() - n * 864e5).toLocaleDateString("en-CA");
+assert.equal(await bars(), 7, "default range is the last 7 days");
+assert.ok((await page.getByTestId("range-label").textContent())?.includes("7 days"));
+assert.equal(await page.getByRole("button", { name: "Last 7 days" }).getAttribute("aria-pressed"), "true");
+
+await page.getByRole("button", { name: "Today" }).click();
+await waitBars(1);
+assert.ok(page.url().includes(`from=${isoToday}`) && page.url().includes(`to=${isoToday}`), "range is kept in the URL");
+assert.ok((await page.getByTestId("range-label").textContent())?.includes("1 day"));
+
+await page.getByRole("button", { name: "Last 30 days" }).click();
+await waitBars(30);
+await shot("dashboard-range");
+await page.reload();
+await waitBars(30); // the URL survives a reload
+assert.equal(await page.getByRole("button", { name: "Last 30 days" }).getAttribute("aria-pressed"), "true");
+
+const dayOfYear = Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 0).getTime()) / 864e5);
+await page.getByRole("button", { name: "Year to date" }).click();
+if (dayOfYear > 120) {
+  await waitBars(new Date().getMonth() + 1); // grouped by month
+  await page.getByRole("heading", { name: "Revenue by month" }).waitFor();
+}
+
+// custom range, validation and the back button
+await page.getByLabel("From").fill(daysAgo(4));
+await page.getByLabel("To").fill(daysAgo(2));
+await page.getByRole("button", { name: "Apply" }).click();
+await waitBars(3);
+const customUrl = page.url();
+await page.getByLabel("From").fill(isoToday);
+await page.getByLabel("To").fill(daysAgo(5));
+await page.getByRole("button", { name: "Apply" }).click();
+assert.match((await page.getByRole("alert").textContent()) ?? "", /must not be after/);
+assert.equal(page.url(), customUrl, "an invalid range is not applied");
+await page.getByLabel("From").fill("2020-01-01");
+await page.getByLabel("To").fill(isoToday);
+await page.getByRole("button", { name: "Apply" }).click();
+assert.match((await page.getByRole("alert").textContent()) ?? "", /366/);
+await page.goBack(); // back to the year-to-date entry in the history
+await page.waitForFunction(() => document.querySelectorAll(".bar-col").length !== 3);
+assert.notEqual(page.url(), customUrl);
+
+// garbage in the URL falls back to the default range
+await page.goto(`${base}/?from=garbage&to=2026-01-01`);
+await waitBars(7);
+
+// export exactly what the dashboard shows
+await page.getByRole("button", { name: "Today" }).click();
+await waitBars(1);
+const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export sales" }).click()]);
+assert.equal(dl.suggestedFilename(), `pukio-sales-${isoToday}_${isoToday}.csv`);
+await page.getByRole("button", { name: "Last 7 days" }).click();
+await waitBars(7);
+
 // Point of sale: build a cart, apply a discount, pay by card
 await page.getByRole("link", { name: "Point of Sale" }).click();
 await page.waitForSelector(".tile");

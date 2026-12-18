@@ -15,9 +15,15 @@ Every screen and API route requires a session.
 ![Sign in](docs/screenshots/login.png)
 
 ### Dashboard (admin)
-Net revenue (after refunds), average ticket, tax collected, refunds, daily revenue, top products and low-stock alerts.
+Net revenue (after refunds), average ticket, tax collected, refunds, revenue chart, top products and low-stock alerts
+for any date range: presets (today, last 7/30 days, this month, last month, year to date) or a custom From/To.
+The range lives in the URL, so reloads and shared links keep it.
 
 ![Dashboard](docs/screenshots/dashboard.png)
+
+A longer range groups the chart by week or month so it stays readable.
+
+![Dashboard, last 30 days](docs/screenshots/dashboard-range.png)
 
 ### Point of Sale
 Searchable product grid, cart, order discount, payment method and live totals with tax.
@@ -66,8 +72,16 @@ Catalog management with search, stock levels and per-product tax rates (read-onl
 - **Authentication and roles** (`admin`, `cashier`), user management, change password
 - **Full and partial refunds** by item and quantity, with optional restock, reason and audit trail
 - Immutable sales history and receipts; reports are net of refunds
+- **Dashboard by date range** (up to 366 days) with presets, a shareable URL and one-click export of the range
 - Dashboard with revenue, average ticket, tax collected, refunds, top products and low stock
 - **CSV export** of products, sale lines and refunds with a date-range filter (opens correctly in Excel and Sheets)
+
+## Reports by date range
+
+`GET /api/reports/summary?from=YYYY-MM-DD&to=YYYY-MM-DD` (admin only). Both dates are inclusive and required
+together, up to 366 days; `?days=N` still returns the last N days, and with no parameters the last 7.
+The response includes the range actually used (`from`, `to`, `days`) and a zero-filled daily series. Sales count
+on the sale date and refunds on the refund date. Days are calendar days of the server's time zone.
 
 ## CSV export
 

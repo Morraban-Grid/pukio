@@ -90,6 +90,10 @@ export interface CheckoutRequest {
   tendered: number;
 }
 export interface Report {
+  /** The range the server actually used. */
+  from: string;
+  to: string;
+  days: number;
   revenue: number;
   subtotal: number;
   tax: number;

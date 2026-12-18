@@ -91,5 +91,5 @@ export const api = {
   exportSales: (from: string, to: string) => downloadCsv(`/export/sales.csv${dateQuery(from, to)}`, "pukio-sales.csv"),
   exportRefunds: (from: string, to: string) => downloadCsv(`/export/refunds.csv${dateQuery(from, to)}`, "pukio-refunds.csv"),
   // reports (admin)
-  report: (days = 7) => request<Report>(`/reports/summary?days=${days}`),
+  report: (from: string, to: string) => request<Report>(`/reports/summary${dateQuery(from, to)}`),
 };

@@ -126,3 +126,15 @@ select.input { appearance: auto; }
 .inline-field .input { width: auto; padding: 7px 10px; }
 .grow-text { flex-basis: 100%; }
 .ok { color: #2f7d4a; font-weight: 600; font-size: 13px; }
+
+/* ---- v1.3: dashboard range ---- */
+.range-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; margin-bottom: 14px; }
+.range-custom { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.dim { opacity: .55; transition: opacity .15s; pointer-events: none; }
+.chart.dense { gap: 4px; }
+.chart.dense .bar-val { display: none; }
+.chart.dense .bar-label { font-size: 10px; }
+.chart.dense .bar { max-width: none; }
+.bar-col { min-width: 0; }
+.bar.neg { background: var(--danger); }
+.card h2 .small { font-weight: 400; margin-left: 8px; }

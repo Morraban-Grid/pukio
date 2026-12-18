@@ -137,13 +137,13 @@ Status legend: `[x]` done and verified, `[ ]` pending. Each task references the 
 - [x] T-116 API tests: parameters, 400 cases, response fields.
 
 ### 8.3 Frontend
-- [ ] T-117 Pure date logic: presets, validation, URL parsing, series bucketing (+ unit tests) (FR-75..FR-77).
-- [ ] T-118 Dashboard: range selector, URL state, range-aware labels, chart with buckets (UI-01, FR-76..FR-78).
-- [ ] T-119 Dashboard export buttons (FR-79).
+- [x] T-117 Pure date logic: presets, validation, URL parsing, series bucketing (+ unit tests) (FR-75..FR-77).
+- [x] T-118 Dashboard: range selector, URL state, range-aware labels, chart with buckets (UI-01, FR-76..FR-78).
+- [x] T-119 Dashboard export buttons (FR-79).
 
 ### 8.4 Delivery
-- [ ] T-120 Playwright: presets, custom range, errors, URL persistence, chart buckets; screenshots.
-- [ ] T-121 README update, final audit, commit and push.
+- [x] T-120 Playwright: presets, custom range, errors, URL persistence, chart buckets; screenshots.
+- [x] T-121 README update, final audit, commit and push.
 
 ## Future
 - Barcode scanning, receipt printing, CSV export and date-range reports, multi-store,
