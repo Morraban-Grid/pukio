@@ -91,6 +91,15 @@ range rules live in the application layer. The frontend keeps the range in the U
 the daily series into days, weeks or months for display (pure, unit-tested logic in
 `frontend/src/domain/dateRange.ts`).
 
+## Barcode scanning
+
+Barcode rules (normalization, GTIN check digit, equivalent forms) are pure domain code
+(`domain/barcode.go`, mirrored in `frontend/src/domain/barcode.ts`). The repository only stores
+and looks up the normalized code, trying the equivalent GTIN variants the domain produces. In the
+browser, a pure `ScanBuffer` decides what is a scan (speed and Enter) and a hook feeds it key
+events; the POS then calls the lookup endpoint and applies the same cart rules as a click.
+Camera scanning would be one more input adapter producing the same `onScan(code)` event.
+
 ## CSV export
 
 The *data* is a use case; the *format* is an adapter concern. `ExportService` validates the
@@ -118,6 +127,7 @@ adapter over the same use case.
 | GET | `/api/products` | List (`search`, `category`) - any user |
 | POST / PUT / DELETE | `/api/products`, `/api/products/{id}` | Create / update / deactivate - admin |
 | GET | `/api/products/{id}` | Read - any user |
+| GET | `/api/products/by-barcode/{code}` | Find an active product by barcode - any user |
 | POST | `/api/sales` | Checkout - any user |
 | GET | `/api/sales`, `/api/sales/{id}` | History and receipt (with status and refunds) - any user |
 | POST | `/api/sales/{id}/refunds` | Refund items - admin |

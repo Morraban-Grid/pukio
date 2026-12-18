@@ -18,7 +18,9 @@ history and receipts, dashboard reports, single-currency (USD display) single-st
 
 **Added in v1.3:** the dashboard and reports accept any date range.
 
-**Out of scope:** multi-store, hardware (printers, barcode scanners), offline mode,
+**Added in v1.4:** barcodes on products and barcode-scanner support in the point of sale.
+
+**Out of scope:** multi-store, receipt/label printers, camera-based scanning, offline mode,
 multi-currency, payment gateway integration, password recovery by email, two-factor auth.
 
 ## 2. Functional requirements
@@ -99,6 +101,20 @@ multi-currency, payment gateway integration, password recovery by email, two-fac
 | FR-67 | Permissions | Admin only (401 without session, 403 for cashiers). |
 | FR-68 | Consistency | Exported totals match the app: for any range, the sum of `line_total` over sale lines equals the sum of the sales totals, and the sum of refund `total` equals the refunds total. |
 
+### Barcodes and scanner (v1.4)
+| ID | Requirement | Acceptance criteria |
+|---|---|---|
+| FR-90 | Product barcode | A product may have an optional barcode: 4-32 characters `A-Z a-z 0-9 -`, stored uppercase. Numeric codes of 8, 12, 13 or 14 digits (EAN-8, UPC-A, EAN-13, GTIN-14) must have a valid GTIN check digit, otherwise 400 `invalid barcode check digit`. Other formats are accepted as internal codes. |
+| FR-91 | Unique barcode | No two products share a barcode (409). The same GTIN written in different lengths counts as the same code (see 6.4). Empty barcodes never conflict. |
+| FR-92 | Lookup | `GET /api/products/by-barcode/{code}` (any signed-in user) returns the active product with that barcode, matching equivalent GTIN forms; unknown or inactive -> 404. |
+| FR-93 | Search | The product search (`?search=`) also matches the barcode. |
+| FR-94 | Scanning in the POS | A hardware scanner (keyboard emulation: characters typed very fast, then Enter) adds the product to the cart. It works while a *Scan barcode* field is focused (default) and also when the focus is on the page but not in another field (e.g. after clicking a product). Typing by hand in the search, discount or any other field is never treated as a scan. |
+| FR-95 | Cart rules for a scan | Each scan adds 1 unit; repeated scans of the same product increase the quantity. Out-of-stock products, and scans beyond the available stock, are refused with a clear message and the cart is left unchanged. An unknown code shows `Unknown barcode <code>`. |
+| FR-96 | Feedback | Every scan shows a success or error message (announced to screen readers, cleared after 3 seconds) and plays a short beep (high for success, low for error). A mute toggle is remembered in the browser. |
+| FR-97 | Scan detection | A scan is a sequence of at least 4 characters, each at most 50 ms after the previous one, ending with Enter. A pause longer than 100 ms starts a new sequence. Modifier shortcuts (Ctrl/Alt/Meta) are ignored. |
+| FR-98 | Product form | The form has a *Barcode* field and a *Generate* button that fills a valid internal EAN-13 (prefix `200`, the range reserved for in-store use). |
+| FR-99 | Export and demo data | The products CSV includes a `barcode` column right after `sku`. Demo data has a barcode for every product so scanning can be tried right away. |
+
 ### Reports
 | ID | Requirement | Acceptance criteria |
 |---|---|---|
@@ -152,6 +168,7 @@ multi-currency, payment gateway integration, password recovery by email, two-fac
 | UI-07 | Refund dialog (admin) | Per-item quantity selectors limited to refundable units, reason, restock checkbox, live refund total preview from the server rules. |
 | UI-08 | Session | Sidebar shows the current user and role, a change-password action and Log out. Navigation hides what the role cannot use; a 401 returns to the login screen. |
 | UI-09 | Export (admin) | Products page: *Export CSV*. Sales page: From/To date inputs plus *Export sales* and *Export refunds*. Errors are shown; the file downloads without leaving the page. |
+| UI-10 | Barcode scan (POS) | *Scan barcode* field with a status line and a mute button; product tiles and the Products table show the barcode; the product form has the barcode field and *Generate*. |
 
 ## 5. API contract
 
@@ -183,3 +200,10 @@ Sale above, first line (2 x $10.00, 10% discount, 18% tax): net 1800, tax 324.
 A product named `=HYPERLINK("http://x")` is exported as `'=HYPERLINK(""http://x"")` (prefixed and
 quote-escaped). A name `Salt, fine` is exported quoted: `"Salt, fine"`. Money `1062` cents is
 exported as `10.62`; a rate of `1800` as `18.00`.
+
+### 6.4 Barcodes
+- `5901234123457` is a valid EAN-13 (check digit 7); `5901234123458` is rejected.
+- UPC-A `036000291452` and EAN-13 `0036000291452` are the same GTIN: scanning either finds a
+  product saved with either.
+- Internal codes: `200000000001` + check digit => `2000000000017`; generated codes always start with `200`.
+- A fast `5901234123457` + Enter is a scan; the same digits typed with 300 ms between keys are not.
