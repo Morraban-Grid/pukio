@@ -45,6 +45,7 @@ Status legend: `[x]` done and verified, `[ ]` pending. Each task references the 
 - [x] T-45 Products page (UI-03).
 - [x] T-46 Sales history page (UI-04).
 - [x] T-47 Responsive styling.
+- [x] T-49 Dialogs: close button (×), Escape key and backdrop click.
 - [x] T-48 Verify every UI flow end to end in a real browser (Playwright script).
 
 ## Phase 5 - Delivery

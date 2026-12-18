@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { api } from "../api/client";
 import type { Product, ProductInput } from "../api/types";
+import Modal from "../components/Modal";
 import { useAsync } from "../components/useAsync";
 import { formatMoney, formatRate, parseMoney } from "../domain/money";
 
@@ -88,8 +89,8 @@ function ProductForm({ product, onClose, onSaved }: { product: Product | null; o
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
+    <Modal onClose={onClose}>
+      <form onSubmit={submit}>
         <h2>{product ? "Edit product" : "New product"}</h2>
         <div className="form-grid">
           <label className="field">SKU<input className="input" required value={f.sku} onChange={set("sku")} /></label>
@@ -105,6 +106,6 @@ function ProductForm({ product, onClose, onSaved }: { product: Product | null; o
           <button type="submit" className="btn primary">Save</button>
         </div>
       </form>
-    </div>
+    </Modal>
   );
 }

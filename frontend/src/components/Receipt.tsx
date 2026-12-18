@@ -1,10 +1,11 @@
 import type { Sale } from "../api/types";
 import { formatMoney, formatRate } from "../domain/money";
+import Modal from "./Modal";
 
-export default function Receipt({ sale, onClose }: { sale: Sale; onClose: () => void }) {
+export default function Receipt({ sale, onClose, closeLabel = "Close" }: { sale: Sale; onClose: () => void; closeLabel?: string }) {
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal receipt" onClick={(e) => e.stopPropagation()}>
+    <Modal onClose={onClose} className="receipt">
+      <>
         <h2>Receipt</h2>
         <p className="muted">{sale.number} · {new Date(sale.createdAt).toLocaleString("en-US")}</p>
         <table>
@@ -25,8 +26,8 @@ export default function Receipt({ sale, onClose }: { sale: Sale; onClose: () => 
           <div><dt>Paid ({sale.payment})</dt><dd>{formatMoney(sale.tendered)}</dd></div>
           {sale.change > 0 && <div><dt>Change</dt><dd>{formatMoney(sale.change)}</dd></div>}
         </dl>
-        <button className="btn primary block" onClick={onClose}>New sale</button>
-      </div>
-    </div>
+        <button className="btn primary block" onClick={onClose}>{closeLabel}</button>
+      </>
+    </Modal>
   );
 }

@@ -74,6 +74,10 @@ td.actions { text-align: right; white-space: nowrap; }
 
 .modal-backdrop { position: fixed; inset: 0; background: rgba(16,32,31,.5); display: grid; place-items: center; z-index: 10; }
 .modal { background: #fff; border-radius: 14px; padding: 24px; width: min(480px, 92vw); max-height: 90vh; overflow: auto; }
+.modal { position: relative; }
+.modal-close { position: absolute; top: 12px; right: 12px; width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; font-size: 24px; line-height: 1; color: var(--muted); }
+.modal-close:hover { background: #eef1f4; color: var(--text); }
+.modal h2 { padding-right: 36px; }
 .modal h2 { font-size: 20px; } .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; } .span2 { grid-column: span 2; }
 .receipt { font-variant-numeric: tabular-nums; }

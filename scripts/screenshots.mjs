@@ -77,6 +77,14 @@ await page.waitForSelector("table.data tbody tr");
 await shot("sales");
 await page.locator("tr.clickable").first().click();
 await page.waitForSelector(".receipt");
+// Dialogs must be closable with the × button
+await page.getByRole("button", { name: "Close", exact: true }).first().click();
+await page.waitForSelector(".modal", { state: "detached" });
+// ... and with the Escape key
+await page.locator("tr.clickable").first().click();
+await page.waitForSelector(".receipt");
+await page.keyboard.press("Escape");
+await page.waitForSelector(".modal", { state: "detached" });
 
 await browser.close();
 console.log("UI flows verified and screenshots written to", out);

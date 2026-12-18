@@ -124,7 +124,7 @@ export default function Pos() {
         </button>
         {cart.length > 0 && <button className="btn ghost block" onClick={() => setCart([])}>Clear</button>}
       </aside>
-      {receipt && <Receipt sale={receipt} onClose={() => setReceipt(null)} />}
+      {receipt && <Receipt sale={receipt} closeLabel="New sale" onClose={() => setReceipt(null)} />}
     </div>
   );
 }
