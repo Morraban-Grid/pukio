@@ -71,6 +71,11 @@ type ExportUseCases interface {
 	RefundLines(ctx context.Context, from, to string) ([]domain.RefundExportLine, error)
 }
 
+type SettingsUseCases interface {
+	Get(ctx context.Context) (domain.StoreSettings, error)
+	Update(ctx context.Context, s domain.StoreSettings) (domain.StoreSettings, error)
+}
+
 type AuthUseCases interface {
 	// Login returns the raw session token; it is only ever stored hashed.
 	Login(ctx context.Context, username, password string) (token string, user domain.User, err error)
@@ -149,6 +154,12 @@ type ReportRepository interface {
 type ExportRepository interface {
 	SaleLines(ctx context.Context, r domain.DateRange) ([]domain.SaleExportLine, error)
 	RefundLines(ctx context.Context, r domain.DateRange) ([]domain.RefundExportLine, error)
+}
+
+type SettingsRepository interface {
+	// Get returns domain.ErrNotFound until settings are saved for the first time.
+	Get(ctx context.Context) (domain.StoreSettings, error)
+	Save(ctx context.Context, s domain.StoreSettings) error
 }
 
 type UserRepository interface {

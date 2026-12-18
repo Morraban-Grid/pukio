@@ -176,10 +176,10 @@ Status legend: `[x]` done and verified, `[ ]` pending. Each task references the 
 - [x] T-150 Specify FR-110..FR-119 and UI-11 in `SPEC.md`; update `ARCHITECTURE.md`.
 
 ### 10.1 Backend
-- [ ] T-151 Domain: `StoreSettings` with defaults, normalization and validation (FR-110).
-- [ ] T-152 Migration 4, `SettingsRepository`, `SettingsService` (FR-110).
-- [ ] T-153 HTTP: `GET/PUT /api/settings` with roles; demo settings in the seed (FR-110).
-- [ ] T-154 Backend tests: domain, repository, API (roles, validation, persistence).
+- [x] T-151 Domain: `StoreSettings` with defaults, normalization and validation (FR-110).
+- [x] T-152 Migration 4, `SettingsRepository`, `SettingsService` (FR-110).
+- [x] T-153 HTTP: `GET/PUT /api/settings` with roles; demo settings in the seed (FR-110).
+- [x] T-154 Backend tests: domain, repository, API (roles, validation, persistence).
 
 ### 10.2 Frontend logic
 - [ ] T-155 Pure logic: tax breakdown by rate, device print preferences (+ unit tests) (FR-113, FR-114, FR-116).

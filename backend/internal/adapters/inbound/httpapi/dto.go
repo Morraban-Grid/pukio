@@ -218,3 +218,15 @@ type updateUserDTO struct {
 	Active      *bool   `json:"active"`
 	NewPassword *string `json:"newPassword"`
 }
+
+type settingsDTO struct {
+	Name    string `json:"name"`
+	Address string `json:"address"`
+	Phone   string `json:"phone"`
+	TaxID   string `json:"taxId"`
+	Footer  string `json:"footer"`
+}
+
+func toSettingsDTO(s domain.StoreSettings) settingsDTO {
+	return settingsDTO{s.Name, s.Address, s.Phone, s.TaxID, s.Footer}
+}

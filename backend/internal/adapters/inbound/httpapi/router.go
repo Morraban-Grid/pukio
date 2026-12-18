@@ -23,6 +23,7 @@ type Deps struct {
 	Auth     application.AuthUseCases
 	Users    application.UserUseCases
 	Export   application.ExportUseCases
+	Settings application.SettingsUseCases
 }
 
 type Options struct {
@@ -76,6 +77,9 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/users", adminOnly(s.listUsers))
 	mux.Handle("POST /api/users", adminOnly(s.createUser))
 	mux.Handle("PUT /api/users/{id}", adminOnly(s.updateUser))
+
+	mux.Handle("GET /api/settings", anyUser(s.getSettings))
+	mux.Handle("PUT /api/settings", adminOnly(s.updateSettings))
 
 	mux.Handle("GET /api/export/products.csv", adminOnly(s.exportProducts))
 	mux.Handle("GET /api/export/sales.csv", adminOnly(s.exportSales))
@@ -341,6 +345,23 @@ func (s *Server) summary(w http.ResponseWriter, r *http.Request) {
 	days, _ := strconv.Atoi(q.Get("days"))
 	rep, err := s.Reports.Summary(r.Context(), application.ReportQuery{From: q.Get("from"), To: q.Get("to"), Days: days})
 	respond(w, toReportDTO(rep), err, http.StatusOK)
+}
+
+// ---- settings ----
+
+func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
+	st, err := s.Settings.Get(r.Context())
+	respond(w, toSettingsDTO(st), err, http.StatusOK)
+}
+
+func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request) {
+	var dto settingsDTO
+	if !decode(w, r, &dto) {
+		return
+	}
+	st, err := s.Settings.Update(r.Context(), domain.StoreSettings{Name: dto.Name, Address: dto.Address,
+		Phone: dto.Phone, TaxID: dto.TaxID, Footer: dto.Footer})
+	respond(w, toSettingsDTO(st), err, http.StatusOK)
 }
 
 // ---- helpers ----

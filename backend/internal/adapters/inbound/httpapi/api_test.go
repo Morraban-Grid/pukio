@@ -40,6 +40,7 @@ func newAPI(t *testing.T) http.Handler {
 		Auth:     application.NewAuthService(ur, ss, hasher, tokens, c),
 		Users:    users,
 		Export:   application.NewExportService(pr, sqlite.NewExportRepository(db)),
+		Settings: application.NewSettingsService(sqlite.NewSettingsRepository(db)),
 	}, httpapi.Options{}).Handler()
 }
 
@@ -480,5 +481,33 @@ func TestBarcodeAPI(t *testing.T) {
 	admin.code("DELETE", "/api/products/"+id(p, "id"), "")
 	if code = cashier.code("GET", "/api/products/by-barcode/036000291452", ""); code != 404 {
 		t.Fatalf("inactive: %d", code)
+	}
+}
+
+func TestSettingsAPI(t *testing.T) {
+	h := newAPI(t)
+	admin, cashier := login(t, h, "admin", "admin123"), login(t, h, "cashier", "cashier123")
+	anon := &client{t: t, h: h}
+
+	if code := anon.code("GET", "/api/settings", ""); code != 401 {
+		t.Fatalf("anonymous read: %d", code)
+	}
+	code, got, _ := cashier.do("GET", "/api/settings", "")
+	if code != 200 || got["name"] == "" {
+		t.Fatalf("cashier read: %d %v", code, got)
+	}
+	body := `{"name":" Corner Shop ","address":"1 Main St\r\nTown","phone":"555","taxId":"T-1","footer":"Bye"}`
+	if code = cashier.code("PUT", "/api/settings", body); code != 403 {
+		t.Fatalf("cashier write: %d", code)
+	}
+	code, got, _ = admin.do("PUT", "/api/settings", body)
+	if code != 200 || got["name"] != "Corner Shop" || got["address"] != "1 Main St\nTown" || got["taxId"] != "T-1" {
+		t.Fatalf("admin write: %d %v", code, got)
+	}
+	if _, got, _ = cashier.do("GET", "/api/settings", ""); got["footer"] != "Bye" {
+		t.Fatalf("persisted: %v", got)
+	}
+	if code = admin.code("PUT", "/api/settings", `{"name":"  "}`); code != 400 {
+		t.Fatalf("blank name: %d", code)
 	}
 }

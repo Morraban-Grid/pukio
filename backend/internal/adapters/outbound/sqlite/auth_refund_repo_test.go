@@ -22,7 +22,7 @@ func TestMigrationsAreVersionedAndIdempotent(t *testing.T) {
 		}
 		var v int
 		_ = db.QueryRow("PRAGMA user_version").Scan(&v)
-		if v != 3 {
+		if v != 4 {
 			t.Fatalf("user_version = %d", v)
 		}
 		db.Close()
@@ -430,5 +430,33 @@ func TestBarcodeStorageSearchAndLookup(t *testing.T) {
 	}
 	if err := pr.Create(ctx, mk("REUSE", "Reuse", "5901234123457", true)); err != nil {
 		t.Fatalf("a cleared barcode can be reused: %v", err)
+	}
+}
+
+func TestSettingsRepository(t *testing.T) {
+	ctx := context.Background()
+	db, err := sqlite.Open("file:settings_test?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	r := sqlite.NewSettingsRepository(db)
+	if _, err := r.Get(ctx); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("empty: %v", err)
+	}
+	svc := application.NewSettingsService(r)
+	if st, _ := svc.Get(ctx); st.Name != "My Store" {
+		t.Fatalf("defaults: %+v", st)
+	}
+	for _, name := range []string{"First", "Second"} { // insert, then update the same row
+		if _, err := svc.Update(ctx, domain.StoreSettings{Name: name, Address: "A\nB", Footer: "f"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if st, _ := svc.Get(ctx); st.Name != "Second" || st.Address != "A\nB" {
+		t.Fatalf("saved: %+v", st)
+	}
+	if _, err := svc.Update(ctx, domain.StoreSettings{}); !errors.Is(err, domain.ErrValidation) {
+		t.Fatal("invalid settings must not be saved")
 	}
 }

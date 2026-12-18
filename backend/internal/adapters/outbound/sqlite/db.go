@@ -100,6 +100,15 @@ CREATE INDEX idx_refund_items_refund ON refund_items(refund_id);
 `, `
 ALTER TABLE products ADD COLUMN barcode TEXT NOT NULL DEFAULT '';
 CREATE UNIQUE INDEX idx_products_barcode ON products(barcode) WHERE barcode <> '';
+`, `
+CREATE TABLE store_settings (
+	id      INTEGER PRIMARY KEY CHECK (id = 1),
+	name    TEXT NOT NULL,
+	address TEXT NOT NULL,
+	phone   TEXT NOT NULL,
+	tax_id  TEXT NOT NULL,
+	footer  TEXT NOT NULL
+);
 `}
 
 // Open opens (and migrates) the database at dsn, e.g. "file:pukio.db" or ":memory:".

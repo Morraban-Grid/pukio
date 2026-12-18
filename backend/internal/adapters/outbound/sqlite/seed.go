@@ -46,6 +46,11 @@ func SeedDemo(ctx context.Context, db *sql.DB) error {
 			return err
 		}
 	}
+	if _, err := db.ExecContext(ctx,
+		`INSERT OR IGNORE INTO store_settings (id, name, address, phone, tax_id, footer) VALUES (1, ?, ?, ?, ?, ?)`,
+		"Pukio Demo Store", "123 Market Street\nSpringfield", "Tel 555-0100", "Tax ID TAX-0000000", "Thank you for your purchase!"); err != nil {
+		return err
+	}
 	return seedSales(ctx, db)
 }
 
