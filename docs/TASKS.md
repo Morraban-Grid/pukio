@@ -56,6 +56,46 @@ Status legend: `[x]` done and verified, `[ ]` pending. Each task references the 
 - [x] T-54 README in English with features, screenshots, quick start, API summary (NFR-04, NFR-09).
 - [x] T-55 Final audit: every spec requirement is covered by a Go test, a Vitest test or the Playwright flow; commit and push.
 
-## Future (not in v1)
-- Authentication and roles, refunds/returns, barcode scanning, receipt printing, CSV export,
-  multi-store, PostgreSQL adapter.
+## Phase 6 - Authentication and refunds (v1.1)
+
+### 6.0 Specification and design
+- [x] T-60 Specify FR-40..FR-58, NFR-10/11, UI-05..UI-08 in `SPEC.md`.
+- [x] T-61 Update `ARCHITECTURE.md` (new ports, adapters, flows, API) and `STACK.md` (bcrypt).
+
+### 6.1 Domain and application
+- [ ] T-62 Domain: `User`, `Role`, username/password validation (FR-40).
+- [ ] T-63 Domain: `Refund` aggregate, proportional amounts, remaining-amount rule, sale status (FR-50..FR-52, FR-56).
+- [ ] T-64 Application: `AuthService` - login, logout, authenticate, throttling (FR-41..FR-44).
+- [ ] T-65 Application: user management and change password (FR-46, FR-47) and bootstrap (FR-48).
+- [ ] T-66 Application: `RefundService` with transaction and restock (FR-50..FR-55).
+- [ ] T-67 Application: reports net of refunds (FR-57); cashier on sales (FR-49).
+
+### 6.2 Adapters
+- [ ] T-68 SQLite: versioned migrations (`user_version`), users, sessions, refunds, sales columns.
+- [ ] T-69 SQLite: user, session and refund repositories; report net of refunds.
+- [ ] T-70 bcrypt hasher and secure token generator adapters.
+- [ ] T-71 HTTP: auth middleware, role guards, cookie handling, remove wildcard CORS (FR-45, NFR-10).
+- [ ] T-72 HTTP: auth, users and refund endpoints; sale detail with refunds.
+- [ ] T-73 Composition root: bootstrap and new environment variables.
+
+### 6.3 Tests
+- [ ] T-74 Domain tests: refund worked examples, rounding sums, limits, status.
+- [ ] T-75 Application tests: login, throttling, last-admin rule, refund rollback and restock.
+- [ ] T-76 Repository tests: sessions, users, refunds, net report.
+- [ ] T-77 API tests: 401/403 matrix, login/logout, refund flow, cookie flags.
+
+### 6.4 Frontend
+- [ ] T-78 Auth context, login page, protected routes, 401 handling (UI-05, UI-08).
+- [ ] T-79 Role-aware navigation, user menu, change-password dialog.
+- [ ] T-80 Users page (UI-06).
+- [ ] T-81 Sale status, refunds in receipt and Refund dialog (UI-04, UI-07).
+- [ ] T-82 Dashboard refunded KPI; hide admin features from cashiers.
+
+### 6.5 Delivery
+- [ ] T-83 Update Playwright flow (login, roles, refund, users) and regenerate screenshots.
+- [ ] T-84 Update README and Docker/CI configuration for the new variables.
+- [ ] T-85 Final audit against the spec; commit and push.
+
+## Future
+- Barcode scanning, receipt printing, CSV export and date-range reports, multi-store,
+  PostgreSQL adapter, password recovery, two-factor authentication.

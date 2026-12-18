@@ -31,9 +31,11 @@ Dependencies point **inward only**: adapters -> application -> domain.
 
 ## Ports
 
-- **Inbound (driving):** `ProductUseCases`, `SaleUseCases`, `ReportUseCases`.
-- **Outbound (driven):** `ProductRepository`, `SaleRepository`, `ReportRepository`,
-  `TxManager`, `Clock`.
+- **Inbound (driving):** `ProductUseCases`, `SaleUseCases`, `RefundUseCases`, `ReportUseCases`,
+  `AuthUseCases`, `UserUseCases`.
+- **Outbound (driven):** `ProductRepository`, `SaleRepository`, `RefundRepository`,
+  `ReportRepository`, `UserRepository`, `SessionRepository`, `PasswordHasher`,
+  `TokenGenerator`, `TxManager`, `Clock`.
 
 Swapping SQLite for PostgreSQL, or HTTP for gRPC or a CLI, means writing a new adapter;
 the domain and application layers do not change.
@@ -55,6 +57,31 @@ total    = sum(net) + sum(tax)
 - Sale items are snapshots (name, price, tax rate) so history is immutable.
 - Products are soft-deleted (deactivated) to preserve sale history.
 
+## Authentication and authorization
+
+- **Sessions, not JWT.** Login verifies the password with bcrypt (`PasswordHasher` port) and
+  creates a random 256-bit token (`TokenGenerator` port). Only the SHA-256 hash of the token
+  is stored (`SessionRepository`), so a leaked database does not leak usable sessions.
+- The token travels in an `HttpOnly`, `SameSite=Strict` cookie (`Secure` when
+  `PUKIO_COOKIE_SECURE=true`). Because the SPA and API share an origin, CORS is not needed
+  and is not enabled; `SameSite=Strict` is the CSRF defense.
+- The HTTP adapter has two middlewares: `authenticate` (cookie -> `AuthUseCases.Authenticate`
+  -> user placed in the request context) and `requireRole`. Authorization rules live in the
+  route table; business invariants (e.g. "keep one admin") live in the application layer.
+- `AuthService` throttles repeated failures per username (in memory) and always returns the
+  same error for wrong password, unknown user and inactive user.
+- Roles: `admin`, `cashier` (permission matrix in `SPEC.md`).
+
+## Refund flow
+
+1. `POST /api/sales/{id}/refunds` (admin) -> `RefundUseCases.Refund`.
+2. `RefundService` opens a transaction, loads the sale and its previous refunds.
+3. `domain.NewRefund` validates quantities against `sold - already refunded` and computes
+   amounts from the sale snapshot (per-unit proportional, exact remainder on the last unit).
+4. If `restock` is true the products' stock is increased; the refund is saved atomically.
+5. Sale status (`completed`, `partially_refunded`, `refunded`) is derived, never stored, so it
+   cannot drift. Reports subtract refunds by refund date.
+
 ## Checkout flow
 
 1. `POST /api/sales` -> HTTP adapter validates the DTO and calls `SaleUseCases.Checkout`.
@@ -67,20 +94,31 @@ total    = sum(net) + sum(tax)
 | Method | Path | Description |
 |---|---|---|
 | GET | `/api/health` | Liveness probe |
-| GET / POST | `/api/products` | List (`search`, `category`) / create |
-| GET / PUT / DELETE | `/api/products/{id}` | Read / update / deactivate |
-| POST | `/api/sales` | Checkout |
-| GET | `/api/sales`, `/api/sales/{id}` | History and receipt |
-| GET | `/api/reports/summary?days=7` | KPIs, daily series, top products, low stock |
+| POST | `/api/auth/login` | Start a session (public) |
+| POST | `/api/auth/logout` | End the session |
+| GET | `/api/auth/me` | Current user |
+| POST | `/api/auth/password` | Change own password |
+| GET | `/api/products` | List (`search`, `category`) - any user |
+| POST / PUT / DELETE | `/api/products`, `/api/products/{id}` | Create / update / deactivate - admin |
+| GET | `/api/products/{id}` | Read - any user |
+| POST | `/api/sales` | Checkout - any user |
+| GET | `/api/sales`, `/api/sales/{id}` | History and receipt (with status and refunds) - any user |
+| POST | `/api/sales/{id}/refunds` | Refund items - admin |
+| GET | `/api/reports/summary?days=7` | KPIs, daily series, top products, low stock - admin |
+| GET / POST | `/api/users` | List / create users - admin |
+| PUT | `/api/users/{id}` | Update name, role, active, reset password - admin |
 
-Errors use `{ "error": "message" }` with 400 (validation), 404, 409 (duplicate SKU or
-insufficient stock) and 500.
+Errors use `{ "error": "message" }` with 400 (validation), 401 (no/invalid session), 403 (role),
+404, 409 (duplicate SKU/username, insufficient stock, nothing left to refund), 429 (login
+throttled) and 500. Every route except `/api/health` and `/api/auth/login` requires a session.
 
 ## Frontend
 
 `frontend/src` is organized by responsibility: `api/` (typed HTTP client, the frontend's
-outbound adapter), `domain/` (money and cart calculations mirroring the backend, pure and
-unit-tested), `pages/` (Dashboard, POS, Products, Sales) and `components/`.
+outbound adapter), `auth/` (session context and route guards), `domain/` (money and cart
+calculations mirroring the backend, pure and unit-tested), `pages/` (Login, Dashboard, POS,
+Products, Sales, Users) and `components/`. The UI hides what a role cannot use, but the
+backend is what enforces permissions.
 The client-side cart totals are a preview only; the backend is the source of truth.
 
 ## Repository layout

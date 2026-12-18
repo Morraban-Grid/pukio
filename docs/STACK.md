@@ -9,6 +9,8 @@ accounts are required to build, run, test or deploy Pukio.
 | HTTP | `net/http` + `ServeMux` (Go 1.22 method patterns) | BSD-3 | No framework needed; zero dependencies |
 | Database | SQLite (embedded) | Public domain | No server to install or pay for; perfect for a single-store POS |
 | SQLite driver | `modernc.org/sqlite` | BSD-3 | Pure Go, no CGO, trivial cross-compilation |
+| Password hashing | `golang.org/x/crypto/bcrypt` | BSD-3 | Standard, slow-by-design password hashing |
+| Sessions | Opaque random tokens + `crypto/rand`, `crypto/sha256` (stdlib) | BSD-3 | Revocable, no JWT library needed |
 | Frontend language | TypeScript 5 (strict) | Apache-2.0 | Type safety end to end |
 | UI library | React 19 | MIT | Mature component model |
 | Build tool | Vite | MIT | Fast dev server and production build |
