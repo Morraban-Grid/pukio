@@ -1,5 +1,6 @@
 // Drives the real UI with Chromium, asserts the main flows and writes docs/screenshots/*.png.
 // Usage: BASE_URL=http://localhost:8080 node scripts/screenshots.ts (Node 22.18+ runs TypeScript natively)
+// Requires a database started with PUKIO_SEED=true (demo users admin/admin123 and cashier/cashier123).
 import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
 import assert from "node:assert/strict";
@@ -12,32 +13,88 @@ const out = new URL("../docs/screenshots/", import.meta.url).pathname;
 mkdirSync(out, { recursive: true });
 
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
-const shot = (name: string) => page.screenshot({ path: `${out}${name}.png` });
+const newPage = async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  return ctx.newPage();
+};
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const shotOf = (page: any) => (name: string) => page.screenshot({ path: `${out}${name}.png` });
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function signIn(page: any, user: string, pass: string) {
+  await page.getByLabel("Username").fill(user);
+  await page.getByLabel("Password").fill(pass);
+  await page.getByRole("button", { name: "Sign in" }).click();
+}
 
-// Dashboard
+// ---------------------------------------------------------------- login screen
+const anon = await newPage();
+await anon.goto(base);
+await anon.getByRole("button", { name: "Sign in" }).waitFor();
+await shotOf(anon)("login");
+await signIn(anon, "admin", "wrong-password");
+await anon.getByRole("alert").waitFor();
+assert.match(await anon.getByRole("alert").textContent(), /invalid username or password/);
+// protected data is not reachable without a session
+const status = await anon.evaluate(async () => (await fetch("/api/products")).status);
+assert.equal(status, 401);
+await anon.close();
+
+// ---------------------------------------------------------------- cashier
+const cashier = await newPage();
+await cashier.goto(base);
+await signIn(cashier, "cashier", "cashier123");
+await cashier.waitForSelector(".tile"); // cashiers land on the POS
+assert.ok(cashier.url().endsWith("/pos"));
+assert.equal(await cashier.getByRole("link", { name: "Dashboard" }).count(), 0, "cashier must not see the dashboard");
+assert.equal(await cashier.getByRole("link", { name: "Users" }).count(), 0, "cashier must not see users");
+await cashier.goto(`${base}/users`);
+await cashier.waitForSelector(".tile");
+assert.ok(cashier.url().endsWith("/pos"), "cashier is redirected away from /users");
+await cashier.getByRole("link", { name: "Products" }).click();
+await cashier.waitForSelector("table.data");
+assert.equal(await cashier.getByRole("button", { name: "+ New product" }).count(), 0, "products are read-only for cashiers");
+assert.equal(await cashier.getByRole("button", { name: "Edit" }).count(), 0);
+assert.equal(await cashier.evaluate(async () => (await fetch("/api/reports/summary")).status), 403);
+await cashier.getByRole("link", { name: "Sales" }).click();
+await cashier.waitForSelector("tr.clickable");
+await cashier.locator("tr.clickable").first().click();
+await cashier.waitForSelector(".receipt");
+assert.equal(await cashier.getByRole("button", { name: "Refund…" }).count(), 0, "cashiers cannot refund");
+await cashier.keyboard.press("Escape");
+await cashier.getByRole("button", { name: "Log out" }).click();
+await cashier.getByRole("button", { name: "Sign in" }).waitFor();
+assert.equal(await cashier.evaluate(async () => (await fetch("/api/auth/me")).status), 401, "logout ends the session");
+await cashier.close();
+
+// ---------------------------------------------------------------- admin
+const page = await newPage();
+const shot = shotOf(page);
 await page.goto(base);
+await signIn(page, "admin", "admin123");
+
+// Dashboard (net of refunds)
 await page.waitForSelector(".bar");
-assert.equal(await page.locator(".kpi").count(), 4);
+assert.equal(await page.locator(".kpi").count(), 5);
+assert.ok((await page.locator(".kpi").last().textContent())?.includes("Refunded"));
 await shot("dashboard");
 
 // Point of sale: build a cart, apply a discount, pay by card
 await page.getByRole("link", { name: "Point of Sale" }).click();
 await page.waitForSelector(".tile");
+const stockText = await page.getByRole("button", { name: /Cappuccino/ }).textContent();
+const stockBefore = Number(/(\d+) in stock/.exec(stockText ?? "")?.[1]);
 await page.getByRole("button", { name: /Cappuccino/ }).click();
 await page.getByRole("button", { name: /Cappuccino/ }).click();
 await page.getByRole("button", { name: /Butter Croissant/ }).click();
 await page.getByRole("button", { name: /Sourdough Loaf/ }).click();
 await page.getByLabel("Discount (%)").fill("10");
-// Cappuccino 2x3.20 and Croissant 2.75 (18% tax), Sourdough 6.50 (0% tax), 10% off
-// net = 5.76 + 2.48(2.475) + 5.85 ; the UI preview must match the backend response below.
 const charge = await page.getByRole("button", { name: /^Charge/ }).textContent();
 await shot("pos");
-
 await page.getByRole("button", { name: /^Charge/ }).click();
 await page.waitForSelector(".receipt");
 const receiptTotal = await page.locator(".receipt .grand dd").textContent();
 assert.equal(`Charge ${receiptTotal}`, charge, "client preview must equal the server total");
+assert.ok((await page.locator(".receipt").textContent())?.includes("Demo Admin"), "the receipt shows the cashier");
 await shot("receipt");
 await page.getByRole("button", { name: "New sale" }).click();
 
@@ -63,7 +120,6 @@ await page.getByRole("button", { name: "Save" }).click();
 await page.getByText("Test Matcha Latte").waitFor();
 await page.getByPlaceholder("Search by name or SKU…").fill("matcha");
 await page.waitForFunction(() => document.querySelectorAll("table.data tbody tr").length === 1);
-// Deactivate it again so repeated runs stay clean
 page.once("dialog", (d: { accept: () => Promise<void> }) => d.accept());
 await page.getByRole("button", { name: "Deactivate" }).click();
 await page.waitForFunction(() => document.querySelectorAll("table.data tbody tr").length === 0);
@@ -71,20 +127,57 @@ await page.getByPlaceholder("Search by name or SKU…").fill("");
 await page.waitForSelector("table.data tbody tr");
 await shot("products");
 
-// Sales history
+// Sales history -> refund the sale we just made
 await page.getByRole("link", { name: "Sales" }).click();
 await page.waitForSelector("table.data tbody tr");
 await shot("sales");
-await page.locator("tr.clickable").first().click();
+await page.locator("tr.clickable").first().click(); // newest sale
 await page.waitForSelector(".receipt");
-// Dialogs must be closable with the × button
+assert.ok((await page.locator(".receipt").textContent())?.includes("Completed"));
+await page.getByRole("button", { name: "Refund…" }).click();
+await page.getByRole("button", { name: "Increase Cappuccino" }).click();
+await page.getByLabel("Reason (required)").fill("Customer changed their mind");
+assert.ok(await page.getByRole("button", { name: /^Refund \$/ }).isEnabled());
+await shot("refund");
+// 2 x $3.20, 10% off, 18% tax: one unit refunds 2.88 + 0.52 = $3.40 (backend rounding rules)
+assert.ok((await page.getByRole("button", { name: /^Refund \$/ }).textContent())?.includes("$3.40"));
+await page.getByRole("button", { name: /^Refund \$/ }).click();
+await page.getByText("Partially refunded").first().waitFor();
+assert.ok((await page.locator(".receipt").textContent())?.includes("Customer changed their mind"));
+await shot("sale-refunded");
 await page.getByRole("button", { name: "Close", exact: true }).first().click();
 await page.waitForSelector(".modal", { state: "detached" });
-// ... and with the Escape key
+
+// The refunded unit went back to stock: sold 2, refunded 1
+await page.getByRole("link", { name: "Point of Sale" }).click();
+await page.waitForSelector(".tile");
+const stockAfter = Number(/(\d+) in stock/.exec((await page.getByRole("button", { name: /Cappuccino/ }).textContent()) ?? "")?.[1]);
+assert.equal(stockAfter, stockBefore - 1, "refund restocks the returned unit");
+
+// Dialogs can be closed with the Escape key too
+await page.getByRole("link", { name: "Sales" }).click();
+await page.waitForSelector("tr.clickable");
 await page.locator("tr.clickable").first().click();
 await page.waitForSelector(".receipt");
 await page.keyboard.press("Escape");
 await page.waitForSelector(".modal", { state: "detached" });
+
+// Users
+await page.getByRole("link", { name: "Users" }).click();
+await page.getByRole("heading", { name: "Users" }).waitFor();
+await page.waitForSelector("table.data tbody tr");
+await shot("users");
+await page.getByRole("button", { name: "+ New user" }).click();
+await page.getByLabel("Username").fill(`temp.${Date.now() % 100000}`);
+await page.getByLabel("Display name").fill("Temporary Cashier");
+await page.getByLabel(/^Password/).fill("temp-pass-1");
+await shot("user-form");
+await page.getByRole("button", { name: "Save" }).click();
+await page.getByText("Temporary Cashier").waitFor();
+// an admin cannot demote themselves
+await page.locator("tr", { hasText: "(you)" }).getByRole("button", { name: "Edit" }).click();
+assert.ok(await page.getByLabel("Role").isDisabled());
+await page.keyboard.press("Escape");
 
 await browser.close();
 console.log("UI flows verified and screenshots written to", out);

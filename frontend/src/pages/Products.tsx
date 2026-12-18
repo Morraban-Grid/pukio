@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { api } from "../api/client";
 import type { Product, ProductInput } from "../api/types";
 import Modal from "../components/Modal";
+import { useAuth } from "../auth/AuthContext";
 import { useAsync } from "../components/useAsync";
 import { formatMoney, formatRate, parseMoney } from "../domain/money";
 
@@ -9,6 +10,7 @@ const empty = { sku: "", name: "", category: "", price: "", taxRate: "18", stock
 type FormState = typeof empty;
 
 export default function Products() {
+  const isAdmin = useAuth().user?.role === "admin";
   const [search, setSearch] = useState("");
   const { data, error, reload } = useAsync(() => api.listProducts(search), [search]);
   const [editing, setEditing] = useState<Product | "new" | null>(null);
@@ -24,14 +26,14 @@ export default function Products() {
     <>
       <header className="page-head">
         <h1>Products</h1>
-        <button className="btn primary" onClick={() => setEditing("new")}>+ New product</button>
+        {isAdmin && <button className="btn primary" onClick={() => setEditing("new")}>+ New product</button>}
       </header>
       <input className="input" placeholder="Search by name or SKU…" value={search} onChange={(e) => setSearch(e.target.value)} />
       {error && <p className="error">{error}</p>}
       <div className="card flush">
         <table className="data">
           <thead>
-            <tr><th>SKU</th><th>Name</th><th>Category</th><th className="num">Price</th><th className="num">Tax</th><th className="num">Stock</th><th /></tr>
+            <tr><th>SKU</th><th>Name</th><th>Category</th><th className="num">Price</th><th className="num">Tax</th><th className="num">Stock</th>{isAdmin && <th />}</tr>
           </thead>
           <tbody>
             {(data ?? []).map((p) => (
@@ -42,10 +44,12 @@ export default function Products() {
                 <td className="num">{formatMoney(p.price)}</td>
                 <td className="num">{formatRate(p.taxRateBp)}</td>
                 <td className={`num ${p.stock <= 5 ? "low" : ""}`}>{p.stock}</td>
-                <td className="actions">
-                  <button className="btn small" onClick={() => setEditing(p)}>Edit</button>
-                  <button className="btn small danger" onClick={() => remove(p)}>Deactivate</button>
-                </td>
+                {isAdmin && (
+                  <td className="actions">
+                    <button className="btn small" onClick={() => setEditing(p)}>Edit</button>
+                    <button className="btn small danger" onClick={() => remove(p)}>Deactivate</button>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>

@@ -20,7 +20,9 @@ RUN adduser -D pukio && mkdir /data && chown pukio /data
 USER pukio
 COPY --from=api /pukio /usr/local/bin/pukio
 COPY --from=web /web/dist /srv/pukio
-ENV PUKIO_ADDR=:8080 PUKIO_DB=file:/data/pukio.db PUKIO_STATIC_DIR=/srv/pukio PUKIO_SEED=true
+# No demo data or demo users by default: set PUKIO_ADMIN_USER / PUKIO_ADMIN_PASSWORD, or read the
+# generated admin password from the first startup log. Use PUKIO_SEED=true only for demos.
+ENV PUKIO_ADDR=:8080 PUKIO_DB=file:/data/pukio.db PUKIO_STATIC_DIR=/srv/pukio PUKIO_SEED=false
 VOLUME /data
 EXPOSE 8080
 CMD ["pukio"]

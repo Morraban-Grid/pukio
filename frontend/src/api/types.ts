@@ -13,7 +13,50 @@ export type ProductInput = Pick<Product, "sku" | "name" | "category" | "price" |
 
 export type PaymentMethod = "cash" | "card" | "transfer";
 
+export type Role = "admin" | "cashier";
+
+export interface User {
+  id: number;
+  username: string;
+  displayName: string;
+  role: Role;
+  active: boolean;
+}
+
+export type SaleStatus = "completed" | "partially_refunded" | "refunded";
+
+export interface RefundItem {
+  saleItemId: number;
+  sku: string;
+  name: string;
+  quantity: number;
+  subtotal: number;
+  tax: number;
+}
+
+export interface Refund {
+  id: number;
+  number: string;
+  saleId: number;
+  items: RefundItem[];
+  subtotal: number;
+  tax: number;
+  total: number;
+  reason: string;
+  restock: boolean;
+  method: PaymentMethod;
+  userName: string;
+  createdAt: string;
+}
+
+export interface RefundRequest {
+  items: { saleItemId: number; quantity: number }[];
+  reason: string;
+  restock: boolean;
+}
+
 export interface SaleItem {
+  id: number;
   productId: number;
   sku: string;
   name: string;
@@ -36,6 +79,9 @@ export interface Sale {
   tendered: number;
   change: number;
   createdAt: string;
+  status: SaleStatus;
+  cashierName: string;
+  refunds: Refund[];
 }
 export interface CheckoutRequest {
   items: { productId: number; quantity: number }[];
@@ -48,6 +94,8 @@ export interface Report {
   subtotal: number;
   tax: number;
   discount: number;
+  refunded: number;
+  refundCount: number;
   salesCount: number;
   avgTicket: number;
   daily: { date: string; revenue: number; tax: number; sales: number }[];

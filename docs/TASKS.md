@@ -85,16 +85,16 @@ Status legend: `[x]` done and verified, `[ ]` pending. Each task references the 
 - [x] T-77 API tests: 401/403 matrix, login/logout, refund flow, cookie flags.
 
 ### 6.4 Frontend
-- [ ] T-78 Auth context, login page, protected routes, 401 handling (UI-05, UI-08).
-- [ ] T-79 Role-aware navigation, user menu, change-password dialog.
-- [ ] T-80 Users page (UI-06).
-- [ ] T-81 Sale status, refunds in receipt and Refund dialog (UI-04, UI-07).
-- [ ] T-82 Dashboard refunded KPI; hide admin features from cashiers.
+- [x] T-78 Auth context, login page, protected routes, 401 handling (UI-05, UI-08).
+- [x] T-79 Role-aware navigation, user menu, change-password dialog.
+- [x] T-80 Users page (UI-06).
+- [x] T-81 Sale status, refunds in receipt and Refund dialog (UI-04, UI-07).
+- [x] T-82 Dashboard refunded KPI; hide admin features from cashiers.
 
 ### 6.5 Delivery
-- [ ] T-83 Update Playwright flow (login, roles, refund, users) and regenerate screenshots.
-- [ ] T-84 Update README and Docker/CI configuration for the new variables.
-- [ ] T-85 Final audit against the spec; commit and push.
+- [x] T-83 Update Playwright flow (login, roles, refund, users) and regenerate screenshots.
+- [x] T-84 Update README and Docker/CI configuration for the new variables.
+- [x] T-85 Final audit against the spec; commit and push.
 
 ## Future
 - Barcode scanning, receipt printing, CSV export and date-range reports, multi-store,

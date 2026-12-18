@@ -9,8 +9,13 @@ registers sales, calculates discounts and taxes, and reports sales indicators.
 
 ## Screenshots
 
-### Dashboard
-KPIs for the last 7 days, daily revenue, top products and low-stock alerts.
+### Sign in
+Every screen and API route requires a session.
+
+![Sign in](docs/screenshots/login.png)
+
+### Dashboard (admin)
+Net revenue (after refunds), average ticket, tax collected, refunds, daily revenue, top products and low-stock alerts.
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
@@ -20,20 +25,31 @@ Searchable product grid, cart, order discount, payment method and live totals wi
 ![Point of Sale](docs/screenshots/pos.png)
 
 ### Receipt
-Every sale produces an itemized receipt with subtotal, discount, tax, total and change.
+Every sale produces an itemized receipt with subtotal, discount, tax, total, change and the cashier.
 
 ![Receipt](docs/screenshots/receipt.png)
 
+### Sales history and refunds (admin)
+Sales show their status. An admin can refund any item and quantity; the refund dialog previews the amount.
+
+![Sales history](docs/screenshots/sales.png)
+
+![Refund dialog](docs/screenshots/refund.png)
+
+![Receipt after a refund](docs/screenshots/sale-refunded.png)
+
 ### Products
-Catalog management with search, stock levels and per-product tax rates.
+Catalog management with search, stock levels and per-product tax rates (read-only for cashiers).
 
 ![Products](docs/screenshots/products.png)
 
 ![Product form](docs/screenshots/product-form.png)
 
-### Sales history
+### Users (admin)
 
-![Sales history](docs/screenshots/sales.png)
+![Users](docs/screenshots/users.png)
+
+![User form](docs/screenshots/user-form.png)
 
 ## Features
 
@@ -42,27 +58,53 @@ Catalog management with search, stock levels and per-product tax rates.
 - Per-line tax and order-level percentage discount, rounded to the cent
 - Cash (with change), card and transfer payments
 - Atomic checkout: the sale and the stock update succeed or fail together
-- Immutable sales history and receipts
-- Dashboard with revenue, average ticket, tax collected, top products and low stock
+- **Authentication and roles** (`admin`, `cashier`), user management, change password
+- **Full and partial refunds** by item and quantity, with optional restock, reason and audit trail
+- Immutable sales history and receipts; reports are net of refunds
+- Dashboard with revenue, average ticket, tax collected, refunds, top products and low stock
+
+## Roles
+
+| Capability | cashier | admin |
+|---|---|---|
+| Sell, view products and sales | yes | yes |
+| Create/edit products | no | yes |
+| Refund a sale | no | yes |
+| Dashboard and users | no | yes |
+
+## Security
+
+- Passwords are hashed with bcrypt; sessions are opaque random tokens and only their SHA-256 hash is stored.
+- The session cookie is `HttpOnly` and `SameSite=Strict` (add `PUKIO_COOKIE_SECURE=true` behind HTTPS). No CORS is enabled.
+- Failed logins are throttled (5 attempts, then a 60 second lock) and never reveal whether a username exists.
+- Permissions are enforced by the backend on every route, not only hidden in the UI.
+- Serve Pukio behind HTTPS in production.
 
 ## Quick start
 
 Requirements: Go 1.24+ and Node.js 22+ (or just Docker).
 
 ```bash
-# Development (two terminals)
-make dev-backend     # API on http://localhost:8080 with demo data
+# Development (two terminals) with demo data
+make dev-backend     # API on http://localhost:8080
 make dev-frontend    # UI on http://localhost:5173
 
-# Production-style: one binary serving the API and the UI
+# Production-style: one binary serving the API and the UI (demo data)
 make run             # http://localhost:8080
 
-# Docker
-docker build -t pukio . && docker run -p 8080:8080 -v pukio-data:/data pukio
+# Docker (demo data; remove PUKIO_SEED for a real installation)
+docker build -t pukio .
+docker run -p 8080:8080 -e PUKIO_SEED=true -v pukio-data:/data pukio
 
 # Tests
 make test
 ```
+
+**Demo credentials** (only created with `PUKIO_SEED=true`): `admin / admin123` and `cashier / cashier123`.
+
+**Real installation:** start without `PUKIO_SEED`. The first startup creates an admin from
+`PUKIO_ADMIN_USER` / `PUKIO_ADMIN_PASSWORD`; if they are not set, it creates `admin` with a random
+password printed **once** in the log. Sign in and change it from the sidebar.
 
 Configuration (environment variables):
 
@@ -70,7 +112,10 @@ Configuration (environment variables):
 |---|---|---|
 | `PUKIO_ADDR` | `:8080` | Listen address |
 | `PUKIO_DB` | `file:pukio.db` | SQLite DSN |
-| `PUKIO_SEED` | `false` | Load demo products and a week of sales into an empty database |
+| `PUKIO_SEED` | `false` | Demo products, a week of sales, refunds and the demo users (empty database only) |
+| `PUKIO_ADMIN_USER` | `admin` | Username of the first admin (when there are no users) |
+| `PUKIO_ADMIN_PASSWORD` | random | Password of the first admin |
+| `PUKIO_COOKIE_SECURE` | `false` | Mark the session cookie `Secure` (use with HTTPS) |
 | `PUKIO_STATIC_DIR` | empty | Directory with the built SPA to serve |
 
 ## Architecture
@@ -81,7 +126,8 @@ backend/
   internal/domain/                entities and business rules (standard library only)
   internal/application/           use cases and ports
   internal/adapters/inbound/httpapi/    REST adapter
-  internal/adapters/outbound/sqlite/    persistence adapter
+  internal/adapters/outbound/sqlite/    persistence adapter (versioned migrations)
+  internal/adapters/outbound/security/  bcrypt and token generation
 frontend/src/                     api client, pure domain logic, pages, components
 docs/                             SPEC, TASKS, STACK, ARCHITECTURE, screenshots
 ```
@@ -100,8 +146,8 @@ used in any calculation. Details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
 ## Regenerating the screenshots
 
-`make screenshots` drives the UI with Playwright (a TypeScript script that asserts the main flows) and rewrites
-`docs/screenshots/`. Start the app first with demo data and set `BASE_URL` if needed.
+`make screenshots` drives the UI with Playwright (a TypeScript script that asserts the main flows, roles and refunds) and
+rewrites `docs/screenshots/`. Start the app first with `PUKIO_SEED=true` and set `BASE_URL` if needed.
 
 ## License
 

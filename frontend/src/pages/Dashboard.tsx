@@ -9,10 +9,11 @@ export default function Dashboard() {
 
   const max = Math.max(1, ...r.daily.map((d) => d.revenue));
   const kpis = [
-    { label: "Revenue (7 days)", value: formatMoney(r.revenue) },
+    { label: "Net revenue (7 days)", value: formatMoney(r.revenue) },
     { label: "Sales", value: String(r.salesCount) },
     { label: "Average ticket", value: formatMoney(r.avgTicket) },
     { label: "Tax collected", value: formatMoney(r.tax) },
+    { label: `Refunded (${r.refundCount})`, value: formatMoney(r.refunded), danger: r.refunded > 0 },
   ];
 
   return (
@@ -22,7 +23,7 @@ export default function Dashboard() {
         {kpis.map((k) => (
           <div className="card kpi" key={k.label}>
             <span className="muted">{k.label}</span>
-            <strong>{k.value}</strong>
+            <strong className={k.danger ? "refund-amount" : ""}>{k.value}</strong>
           </div>
         ))}
       </section>
