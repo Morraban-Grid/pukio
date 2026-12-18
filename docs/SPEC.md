@@ -24,6 +24,8 @@ history and receipts, dashboard reports, single-currency (USD display) single-st
 
 **Added in v1.6:** comparison of the dashboard with the previous period.
 
+**Added in v1.7:** comparison with the same period last year; mandatory password change at the first sign-in.
+
 **Out of scope:** multi-store, label printing, direct ESC/POS or USB printer drivers (printing goes through the browser's print dialog), camera-based scanning, offline mode,
 multi-currency, payment gateway integration, password recovery by email, two-factor auth.
 
@@ -168,6 +170,25 @@ multi-currency, payment gateway integration, password recovery by email, two-fac
 | FR-136 | Chart overlay | With the comparison on, the chart shows the previous period as a thin outline marker per bucket (day, week or month aligned by position), with the previous value in the tooltip. |
 | FR-137 | Robust | Changing the range or the switch while a request is running never shows stale data; an invalid `compare` in the URL is ignored. |
 
+### Comparison with the same period last year (v1.7)
+| ID | Requirement | Acceptance criteria |
+|---|---|---|
+| FR-140 | Compare parameter | `compare=year` is accepted besides `previous` (FR-130); `previous` in the response is then the same calendar dates one year earlier. The values of `compare` are exactly `previous` and `year`; anything else -> 400. |
+| FR-141 | Date rule | Both bounds move back one year, keeping month and day. A 29 February moves to 28 February of a non-leap year (`2024-02-29` -> `2023-02-28`); `2024-02-01..2024-03-01` compares with `2023-02-01..2023-03-01`. The previous period may therefore have one day more or less (`days` reports its real length) and keeps its own zero-filled `daily` series. |
+| FR-142 | Same rules | Figures follow FR-132. A year with no data compares as *new* / *no change* (FR-133), never an error. |
+| FR-143 | Dashboard UI | The *Compare* control is a selector: *No comparison* (default), *Previous period*, *Same period last year*. The choice lives in the URL (`compare=previous` or `compare=year`), the header and chart legend name the compared dates, and invalid values are ignored. |
+
+### Mandatory password change (v1.7)
+| ID | Requirement | Acceptance criteria |
+|---|---|---|
+| FR-150 | Flag | Every user has `mustChangePassword`. It is set when the initial admin is created from the environment or with a generated password, when an admin creates a user (unless they untick *Require a password change at first sign-in*) and every time an admin sets a new password for a user. Demo users (`PUKIO_SEED=true`) and users that existed before v1.7 do not have it. |
+| FR-151 | Restricted session | While the flag is set the user can sign in, read `GET /api/auth/me`, change the password and sign out. Every other API call -> 403 with the message `you must change your password first`. The restriction is enforced by the server, not only hidden by the UI. |
+| FR-152 | Changing it | `POST /api/auth/password` clears the flag. The new password must differ from the current one (400 otherwise) and meet the length rules. Other sessions of the user end, as before. |
+| FR-153 | Visible state | `GET /api/auth/me` and the login response include `mustChangePassword`; the users list includes it too, and admins see *Must change password* in the status column until the user has done so. |
+| FR-154 | UI | After login a user with the flag only sees a full-page *Choose a new password* form (current, new, confirm; no navigation, no close button) and *Log out*. After saving they enter the application normally. |
+| FR-155 | Not a lockout | The flag never blocks the last admin: they can always change their own password. Admin resets leave the admin's own password alone. |
+| FR-156 | Secrets | The generated initial password is still logged once; the log now says it must be changed at the first sign-in. |
+
 
 ## 3. Non-functional requirements
 
@@ -201,6 +222,7 @@ multi-currency, payment gateway integration, password recovery by email, two-fac
 | UI-10 | Barcode scan (POS) | *Scan barcode* field with a status line and a mute button; product tiles and the Products table show the barcode; the product form has the barcode field and *Generate*. |
 | UI-11 | Printing | Receipt dialog: *Print*, *Print refund slip* per refund, paper size selector and *Print automatically after each sale*. *Settings* page (admin): store information and *Print test receipt*. |
 | UI-12 | Comparison | Dashboard: *Compare with previous period* switch; each KPI shows arrow, percentage and previous value; the chart shows the previous period as outline markers. |
+| UI-13 | First sign-in | Full-page forced password change; the Users form has *Require a password change at first sign-in* (on by default). |
 
 ## 5. API contract
 

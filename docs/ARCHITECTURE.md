@@ -99,6 +99,20 @@ before `from`) and run the same `ReportRepository.Summary` for it, keeping only 
 percentage, the "new" and "no change" cases and the direction (good or bad) are pure client
 functions (`frontend/src/domain/compare.ts`, unit-tested).
 
+### Same period last year
+
+`ReportQuery.Compare` also accepts `year`; the only difference is how `ReportService` derives the
+second range (a pure date function in the application layer that handles 29 February). The
+repository and the frontend overlay are the same as for the previous period.
+
+## Mandatory password change
+
+`domain.User.MustChangePassword` is stored in the `users` table. The rule "who must change" lives in
+`UserService` (create, reset, bootstrap) and "how it is cleared" in `AuthService.ChangePassword`.
+The HTTP adapter enforces it in one place, the authentication middleware: a user with the flag
+reaches only `me`, `logout` and `password`; everything else answers 403. The SPA mirrors this
+with a full-page form but is not trusted to enforce anything.
+
 ## Barcode scanning
 
 Barcode rules (normalization, GTIN check digit, equivalent forms) are pure domain code
