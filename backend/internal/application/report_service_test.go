@@ -97,3 +97,54 @@ func TestReportKeepsTheServersTimeZone(t *testing.T) {
 		t.Fatalf("local calendar day expected: %+v %v", rep, err)
 	}
 }
+
+type callsReports struct{ calls [][2]string }
+
+func (r *callsReports) Summary(_ context.Context, from, to time.Time) (domain.Report, error) {
+	r.calls = append(r.calls, [2]string{from.Format("2006-01-02"), to.Format("2006-01-02")})
+	n := int64(len(r.calls))
+	return domain.Report{Revenue: domain.Money(100 * n), Tax: domain.Money(n), Refunded: domain.Money(7 * n), RefundCount: int(n), SalesCount: int(n), AvgTicket: domain.Money(10 * n)}, nil
+}
+
+func TestPreviousPeriodResolution(t *testing.T) {
+	clock := newClock() // 2026-01-02
+	cases := []struct {
+		name         string
+		q            application.ReportQuery
+		prevFrom, to string
+	}{
+		{"week", application.ReportQuery{From: "2026-03-08", To: "2026-03-14", Compare: "previous"}, "2026-03-01", "2026-03-07"},
+		{"default last 7 days", application.ReportQuery{Compare: "previous"}, "2025-12-20", "2025-12-26"},
+		{"single day", application.ReportQuery{From: "2026-03-01", To: "2026-03-01", Compare: "previous"}, "2026-02-28", "2026-02-28"},
+		{"crosses a leap day", application.ReportQuery{From: "2024-03-01", To: "2024-03-03", Compare: "previous"}, "2024-02-27", "2024-02-29"},
+		{"crosses the year", application.ReportQuery{From: "2026-01-01", To: "2026-01-31", Compare: "previous"}, "2025-12-01", "2025-12-31"},
+		{"366 days stays unbounded", application.ReportQuery{From: "2025-01-02", To: "2026-01-02", Compare: "previous"}, "2024-01-02", "2025-01-01"},
+		{"before the first sale", application.ReportQuery{From: "2000-01-01", To: "2000-01-10", Compare: "previous"}, "1999-12-22", "1999-12-31"},
+	}
+	for _, c := range cases {
+		spy := &callsReports{}
+		rep, err := application.NewReportService(spy, clock).Summary(context.Background(), c.q)
+		if err != nil || len(spy.calls) != 2 || rep.Previous == nil {
+			t.Fatalf("%s: %v %v", c.name, err, spy.calls)
+		}
+		p := rep.Previous
+		if p.From != c.prevFrom || p.To != c.to || p.Days != rep.Days || spy.calls[1] != [2]string{c.prevFrom, c.to} {
+			t.Errorf("%s: previous %s..%s (%d days), want %s..%s (%d)", c.name, p.From, p.To, p.Days, c.prevFrom, c.to, rep.Days)
+		}
+		// the two periods are adjacent and the main figures come from the first query only
+		if rep.Revenue != 100 || p.Revenue != 200 || p.Refunded != 14 || p.SalesCount != 2 || p.AvgTicket != 20 {
+			t.Errorf("%s: figures mixed up: %+v / %+v", c.name, rep, p)
+		}
+	}
+	// without compare there is a single query and no previous
+	spy := &callsReports{}
+	rep, _ := application.NewReportService(spy, clock).Summary(context.Background(), application.ReportQuery{Days: 3})
+	if rep.Previous != nil || len(spy.calls) != 1 {
+		t.Fatalf("no comparison requested: %+v %v", rep.Previous, spy.calls)
+	}
+	// invalid value
+	spy = &callsReports{}
+	if _, err := application.NewReportService(spy, clock).Summary(context.Background(), application.ReportQuery{Compare: "last-year"}); !errors.Is(err, domain.ErrValidation) || len(spy.calls) != 0 {
+		t.Fatalf("invalid compare: %v", err)
+	}
+}

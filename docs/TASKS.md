@@ -197,9 +197,9 @@ Status legend: `[x]` done and verified, `[ ]` pending. Each task references the 
 ## Phase 11 - Comparison with the previous period (v1.6)
 
 - [x] T-170 Specify FR-130..FR-137 and UI-12; update `ARCHITECTURE.md`.
-- [ ] T-171 Backend: `Report.Previous`, `ReportQuery.Compare`, previous-range resolution in `ReportService` (FR-130..FR-132).
-- [ ] T-172 HTTP: `compare=previous` parameter and `previous` in the DTO; 400 on invalid values (FR-130).
-- [ ] T-173 Backend tests: service (ranges, month boundaries, DST, leap year), API, consistency with a separate query (FR-131, FR-132).
+- [x] T-171 Backend: `Report.Previous`, `ReportQuery.Compare`, previous-range resolution in `ReportService` (FR-130..FR-132).
+- [x] T-172 HTTP: `compare=previous` parameter and `previous` in the DTO; 400 on invalid values (FR-130).
+- [x] T-173 Backend tests: service (ranges, month boundaries, DST, leap year), API, consistency with a separate query (FR-131, FR-132).
 - [ ] T-174 Frontend pure logic: change calculation and direction (+ unit tests) (FR-133, FR-134).
 - [ ] T-175 Dashboard: switch, URL state, KPI deltas, chart markers (FR-135..FR-137).
 - [ ] T-176 Playwright: toggle, URL, values equal a separate request, empty previous period; screenshot.

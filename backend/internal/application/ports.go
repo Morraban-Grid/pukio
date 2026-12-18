@@ -58,6 +58,9 @@ type ReportQuery struct {
 	From string
 	To   string
 	Days int
+	// Compare is "" (none) or "previous": also report the period of the same
+	// length that ends the day before From.
+	Compare string
 }
 
 type ReportUseCases interface {

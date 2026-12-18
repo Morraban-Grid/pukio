@@ -12,6 +12,9 @@ const (
 	// MaxReportDays keeps the zero-filled daily series and the queries bounded.
 	MaxReportDays = 366
 	dateLayout    = "2006-01-02"
+
+	// CompareWithPrevious asks for the period right before the requested one.
+	CompareWithPrevious = "previous"
 )
 
 type ReportService struct {
@@ -26,6 +29,9 @@ func NewReportService(repo ReportRepository, clock Clock) *ReportService {
 // Summary reports the requested period. Days are calendar days of the
 // server's local time zone, the same ones stored in created_at.
 func (s *ReportService) Summary(ctx context.Context, q ReportQuery) (domain.Report, error) {
+	if q.Compare != "" && q.Compare != CompareWithPrevious {
+		return domain.Report{}, &domain.ValidationError{Msg: "'compare' must be 'previous'"}
+	}
 	from, to, err := s.resolve(q)
 	if err != nil {
 		return domain.Report{}, err
@@ -35,6 +41,19 @@ func (s *ReportService) Summary(ctx context.Context, q ReportQuery) (domain.Repo
 		return domain.Report{}, err
 	}
 	rep.From, rep.To, rep.Days = from.Format(dateLayout), to.Format(dateLayout), daysBetween(from, to)
+	if q.Compare == CompareWithPrevious {
+		prevTo := from.AddDate(0, 0, -1)
+		prevFrom := prevTo.AddDate(0, 0, -(rep.Days - 1))
+		prev, err := s.repo.Summary(ctx, prevFrom, prevTo)
+		if err != nil {
+			return domain.Report{}, err
+		}
+		rep.Previous = &domain.PeriodSummary{
+			From: prevFrom.Format(dateLayout), To: prevTo.Format(dateLayout), Days: rep.Days,
+			Revenue: prev.Revenue, Subtotal: prev.Subtotal, Tax: prev.Tax, Discount: prev.Discount,
+			Refunded: prev.Refunded, RefundCount: prev.RefundCount, SalesCount: prev.SalesCount, AvgTicket: prev.AvgTicket,
+		}
+	}
 	return rep, nil
 }
 

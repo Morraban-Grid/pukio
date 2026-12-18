@@ -343,7 +343,7 @@ func (s *Server) refundSale(w http.ResponseWriter, r *http.Request) {
 func (s *Server) summary(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	days, _ := strconv.Atoi(q.Get("days"))
-	rep, err := s.Reports.Summary(r.Context(), application.ReportQuery{From: q.Get("from"), To: q.Get("to"), Days: days})
+	rep, err := s.Reports.Summary(r.Context(), application.ReportQuery{From: q.Get("from"), To: q.Get("to"), Days: days, Compare: q.Get("compare")})
 	respond(w, toReportDTO(rep), err, http.StatusOK)
 }
 

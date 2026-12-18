@@ -511,3 +511,49 @@ func TestSettingsAPI(t *testing.T) {
 		t.Fatalf("blank name: %d", code)
 	}
 }
+
+func TestReportComparisonAPI(t *testing.T) {
+	h := newAPI(t)
+	admin, cashier := login(t, h, "admin", "admin123"), login(t, h, "cashier", "cashier123")
+	_, p, _ := admin.do("POST", "/api/products", `{"sku":"cp-1","name":"Compared","price":1000,"taxRateBp":1800,"stock":50}`)
+	admin.do("POST", "/api/sales", `{"items":[{"productId":`+id(p, "id")+`,"quantity":2}],"payment":"card"}`)
+
+	today := time.Now().Format("2006-01-02")
+	prevFrom := time.Now().AddDate(0, 0, -13).Format("2006-01-02")
+	prevTo := time.Now().AddDate(0, 0, -7).Format("2006-01-02")
+
+	_, plain, _ := admin.do("GET", "/api/reports/summary", "")
+	if v, ok := plain["previous"]; !ok || v != nil {
+		t.Fatalf("no comparison requested -> previous is null: %v", v)
+	}
+	_, cmp, _ := admin.do("GET", "/api/reports/summary?compare=previous", "")
+	prev, _ := cmp["previous"].(map[string]any)
+	if prev == nil || prev["from"] != prevFrom || prev["to"] != prevTo || prev["days"].(float64) != 7 {
+		t.Fatalf("previous range: %v", cmp["previous"])
+	}
+	if prev["revenue"].(float64) != 0 || prev["salesCount"].(float64) != 0 {
+		t.Fatalf("nothing was sold before: %v", prev)
+	}
+	if cmp["revenue"] != plain["revenue"] || cmp["to"] != today {
+		t.Fatalf("the comparison never changes the main period")
+	}
+	// the previous figures equal a separate request for those dates
+	_, sep, _ := admin.do("GET", "/api/reports/summary?from="+prevFrom+"&to="+prevTo, "")
+	for _, k := range []string{"revenue", "subtotal", "tax", "discount", "refunded", "refundCount", "salesCount", "avgTicket"} {
+		if prev[k] != sep[k] {
+			t.Errorf("%s: %v != %v", k, prev[k], sep[k])
+		}
+	}
+	// a period that sits right after the sale sees it as "previous"
+	tomorrow := time.Now().AddDate(0, 0, 1).Format("2006-01-02")
+	_, after, _ := admin.do("GET", "/api/reports/summary?from="+tomorrow+"&to="+tomorrow+"&compare=previous", "")
+	if a := after["previous"].(map[string]any); a["to"] != today || a["salesCount"].(float64) != 1 || a["revenue"].(float64) != 2360 {
+		t.Fatalf("yesterday's figures: %v", a)
+	}
+	if code := admin.code("GET", "/api/reports/summary?compare=last-year", ""); code != 400 {
+		t.Fatalf("invalid compare: %d", code)
+	}
+	if code := cashier.code("GET", "/api/reports/summary?compare=previous", ""); code != 403 {
+		t.Fatalf("cashiers cannot read reports: %d", code)
+	}
+}

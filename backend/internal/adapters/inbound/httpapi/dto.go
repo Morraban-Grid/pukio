@@ -124,6 +124,21 @@ type reportDTO struct {
 	Daily       []dailyDTO      `json:"daily"`
 	TopProducts []topProductDTO `json:"topProducts"`
 	LowStock    []productDTO    `json:"lowStock"`
+	Previous    *periodDTO      `json:"previous"`
+}
+
+type periodDTO struct {
+	From        string `json:"from"`
+	To          string `json:"to"`
+	Days        int    `json:"days"`
+	Revenue     int64  `json:"revenue"`
+	Subtotal    int64  `json:"subtotal"`
+	Tax         int64  `json:"tax"`
+	Discount    int64  `json:"discount"`
+	Refunded    int64  `json:"refunded"`
+	RefundCount int    `json:"refundCount"`
+	SalesCount  int    `json:"salesCount"`
+	AvgTicket   int64  `json:"avgTicket"`
 }
 
 func toReportDTO(r domain.Report) reportDTO {
@@ -135,6 +150,10 @@ func toReportDTO(r domain.Report) reportDTO {
 	}
 	for _, p := range r.TopProducts {
 		out.TopProducts = append(out.TopProducts, topProductDTO{p.SKU, p.Name, p.Units, int64(p.Revenue)})
+	}
+	if p := r.Previous; p != nil {
+		out.Previous = &periodDTO{p.From, p.To, p.Days, int64(p.Revenue), int64(p.Subtotal), int64(p.Tax), int64(p.Discount),
+			int64(p.Refunded), p.RefundCount, p.SalesCount, int64(p.AvgTicket)}
 	}
 	return out
 }

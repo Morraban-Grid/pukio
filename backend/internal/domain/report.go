@@ -16,6 +16,21 @@ type TopProduct struct {
 	Revenue Money
 }
 
+// PeriodSummary holds the KPIs of a period, used to compare it with another.
+type PeriodSummary struct {
+	From        string
+	To          string
+	Days        int
+	Revenue     Money
+	Subtotal    Money
+	Tax         Money
+	Discount    Money
+	Refunded    Money
+	RefundCount int
+	SalesCount  int
+	AvgTicket   Money
+}
+
 // Report is a read model with the key sales indicators of a period.
 type Report struct {
 	From        string // effective range, YYYY-MM-DD inclusive
@@ -32,4 +47,6 @@ type Report struct {
 	Daily       []DailyTotal
 	TopProducts []TopProduct
 	LowStock    []Product
+	// Previous is set only when a comparison was requested.
+	Previous *PeriodSummary
 }
