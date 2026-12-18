@@ -114,12 +114,12 @@ Status legend: `[x]` done and verified, `[ ]` pending. Each task references the 
 - [x] T-98 API tests: content, headers, BOM, 401/403, 400 on bad dates, filter.
 
 ### 7.3 Frontend
-- [ ] T-99 Download helper with error handling and file name parsing (+ unit test).
-- [ ] T-100 Export buttons and date inputs (UI-09).
+- [x] T-99 Download helper with error handling and file name parsing (+ unit test).
+- [x] T-100 Export buttons and date inputs (UI-09).
 
 ### 7.4 Delivery
-- [ ] T-101 Playwright: download and assert CSV content; screenshot.
-- [ ] T-102 README update, final audit, commit and push.
+- [x] T-101 Playwright: download and assert CSV content; screenshot.
+- [x] T-102 README update, final audit, commit and push.
 
 ## Future
 - Barcode scanning, receipt printing, CSV export and date-range reports, multi-store,

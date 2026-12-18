@@ -38,6 +38,11 @@ Sales show their status. An admin can refund any item and quantity; the refund d
 
 ![Receipt after a refund](docs/screenshots/sale-refunded.png)
 
+### CSV export (admin)
+Export sales (one row per line), refunds and the product catalog, optionally for a date range.
+
+![CSV export](docs/screenshots/export.png)
+
 ### Products
 Catalog management with search, stock levels and per-product tax rates (read-only for cashiers).
 
@@ -62,6 +67,19 @@ Catalog management with search, stock levels and per-product tax rates (read-onl
 - **Full and partial refunds** by item and quantity, with optional restock, reason and audit trail
 - Immutable sales history and receipts; reports are net of refunds
 - Dashboard with revenue, average ticket, tax collected, refunds, top products and low stock
+- **CSV export** of products, sale lines and refunds with a date-range filter (opens correctly in Excel and Sheets)
+
+## CSV export
+
+| Endpoint (admin only) | Content |
+|---|---|
+| `GET /api/export/products.csv` | All products, inactive included |
+| `GET /api/export/sales.csv?from=YYYY-MM-DD&to=YYYY-MM-DD` | One row per sale line, with status and refunded quantity |
+| `GET /api/export/refunds.csv?from=YYYY-MM-DD&to=YYYY-MM-DD` | One row per refunded line, with reason and restock flag |
+
+Files are UTF-8 with a BOM, CRLF line endings, decimal money (`10.62`), percentages (`18.00`) and ISO 8601
+dates. Text that starts with `=`, `+`, `-` or `@` is prefixed with `'` so a spreadsheet never runs it as a
+formula (CSV injection). `from`/`to` are inclusive; leave them out to export everything.
 
 ## Roles
 
@@ -70,7 +88,7 @@ Catalog management with search, stock levels and per-product tax rates (read-onl
 | Sell, view products and sales | yes | yes |
 | Create/edit products | no | yes |
 | Refund a sale | no | yes |
-| Dashboard and users | no | yes |
+| Dashboard, users and CSV export | no | yes |
 
 ## Security
 

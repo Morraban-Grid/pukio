@@ -15,6 +15,17 @@ export default function Products() {
   const { data, error, reload } = useAsync(() => api.listProducts(search), [search]);
   const [editing, setEditing] = useState<Product | "new" | null>(null);
 
+  const [exportError, setExportError] = useState<string | null>(null);
+
+  async function exportCsv() {
+    setExportError(null);
+    try {
+      await api.exportProducts();
+    } catch (e) {
+      setExportError((e as Error).message);
+    }
+  }
+
   async function remove(p: Product) {
     if (confirm(`Deactivate "${p.name}"? Sales history is kept.`)) {
       await api.deleteProduct(p.id);
@@ -26,10 +37,15 @@ export default function Products() {
     <>
       <header className="page-head">
         <h1>Products</h1>
-        {isAdmin && <button className="btn primary" onClick={() => setEditing("new")}>+ New product</button>}
+        {isAdmin && (
+          <div className="head-actions">
+            <button className="btn" onClick={exportCsv}>Export CSV</button>
+            <button className="btn primary" onClick={() => setEditing("new")}>+ New product</button>
+          </div>
+        )}
       </header>
       <input className="input" placeholder="Search by name or SKU…" value={search} onChange={(e) => setSearch(e.target.value)} />
-      {error && <p className="error">{error}</p>}
+      {(error || exportError) && <p className="error">{error ?? exportError}</p>}
       <div className="card flush">
         <table className="data">
           <thead>

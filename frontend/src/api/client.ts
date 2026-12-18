@@ -1,3 +1,4 @@
+import { filenameFromDisposition } from "./download";
 import type {
   CheckoutRequest, Product, ProductInput, Refund, RefundRequest, Report, Role, Sale, User,
 } from "./types";
@@ -22,6 +23,14 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
+function dateQuery(from: string, to: string): string {
+  const q = new URLSearchParams();
+  if (from) q.set("from", from);
+  if (to) q.set("to", to);
+  const text = q.toString();
+  return text ? `?${text}` : "";
+}
+
 const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
 
 export interface NewUser {
@@ -35,6 +44,26 @@ export interface UserChanges {
   role?: Role;
   active?: boolean;
   newPassword?: string;
+}
+
+/** Downloads a CSV export through fetch, so errors (401/403/400) are shown instead of saved as a file. */
+export async function downloadCsv(path: string, fallbackName: string): Promise<string> {
+  const res = await fetch(`/api${path}`, { credentials: "same-origin" });
+  if (res.status === 401) onUnauthorized?.();
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error((body as { error?: string }).error ?? `Export failed (${res.status})`);
+  }
+  const name = filenameFromDisposition(res.headers.get("Content-Disposition"), fallbackName);
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  return name;
 }
 
 export const api = {
@@ -57,6 +86,10 @@ export const api = {
   listSales: (limit = 50) => request<Sale[]>(`/sales?limit=${limit}`),
   getSale: (id: number) => request<Sale>(`/sales/${id}`),
   refund: (saleId: number, r: RefundRequest) => request<Refund>(`/sales/${saleId}/refunds`, json("POST", r)),
+  // CSV export (admin)
+  exportProducts: () => downloadCsv("/export/products.csv", "pukio-products.csv"),
+  exportSales: (from: string, to: string) => downloadCsv(`/export/sales.csv${dateQuery(from, to)}`, "pukio-sales.csv"),
+  exportRefunds: (from: string, to: string) => downloadCsv(`/export/refunds.csv${dateQuery(from, to)}`, "pukio-refunds.csv"),
   // reports (admin)
   report: (days = 7) => request<Report>(`/reports/summary?days=${days}`),
 };

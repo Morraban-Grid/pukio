@@ -2,7 +2,7 @@
 // Usage: BASE_URL=http://localhost:8080 node scripts/screenshots.ts (Node 22.18+ runs TypeScript natively)
 // Requires a database started with PUKIO_SEED=true (demo users admin/admin123 and cashier/cashier123).
 import { createRequire } from "node:module";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 
 const require = createRequire(new URL("../frontend/package.json", import.meta.url));
@@ -54,12 +54,15 @@ await cashier.getByRole("link", { name: "Products" }).click();
 await cashier.waitForSelector("table.data");
 assert.equal(await cashier.getByRole("button", { name: "+ New product" }).count(), 0, "products are read-only for cashiers");
 assert.equal(await cashier.getByRole("button", { name: "Edit" }).count(), 0);
+assert.equal(await cashier.getByRole("button", { name: "Export CSV" }).count(), 0, "export is admin only");
+assert.equal(await cashier.evaluate(async () => (await fetch("/api/export/sales.csv")).status), 403);
 assert.equal(await cashier.evaluate(async () => (await fetch("/api/reports/summary")).status), 403);
 await cashier.getByRole("link", { name: "Sales" }).click();
 await cashier.waitForSelector("tr.clickable");
 await cashier.locator("tr.clickable").first().click();
 await cashier.waitForSelector(".receipt");
 assert.equal(await cashier.getByRole("button", { name: "Refund…" }).count(), 0, "cashiers cannot refund");
+assert.equal(await cashier.getByRole("button", { name: "Export sales" }).count(), 0, "cashiers cannot export");
 await cashier.keyboard.press("Escape");
 await cashier.getByRole("button", { name: "Log out" }).click();
 await cashier.getByRole("button", { name: "Sign in" }).waitFor();
@@ -161,6 +164,46 @@ await page.locator("tr.clickable").first().click();
 await page.waitForSelector(".receipt");
 await page.keyboard.press("Escape");
 await page.waitForSelector(".modal", { state: "detached" });
+
+// CSV export: real downloads, checked byte by byte
+const download = async (click: () => Promise<void>) => {
+  const [dl] = await Promise.all([page.waitForEvent("download"), click()]);
+  return { name: dl.suggestedFilename() as string, text: readFileSync(await dl.path(), "utf8") as string };
+};
+await page.getByRole("link", { name: "Sales" }).click();
+await page.getByRole("heading", { name: "Sales" }).waitFor();
+let file = await download(() => page.getByRole("button", { name: "Export sales" }).click());
+assert.equal(file.name, "pukio-sales.csv");
+assert.ok(file.text.startsWith("\uFEFFsale_number,sale_date,cashier,payment,status,sku,product,quantity"), "BOM and header");
+assert.ok(file.text.includes("partially_refunded") && file.text.includes("Cappuccino"), "exports the sale we refunded");
+assert.ok(file.text.includes("\r\n"), "CRLF line endings");
+assert.equal(file.text.trim().split("\r\n").length - 1 > 100, true, "one row per sale line");
+await page.getByText("Downloaded pukio-sales.csv").waitFor();
+
+const today = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD in local time
+await page.getByLabel("From").fill(today);
+await page.getByLabel("To").fill(today);
+file = await download(() => page.getByRole("button", { name: "Export sales" }).click());
+assert.equal(file.name, `pukio-sales-${today}_${today}.csv`);
+assert.ok(file.text.includes("Cappuccino") && !file.text.includes("S-" + new Date(Date.now() - 3 * 864e5).toLocaleDateString("en-CA").replaceAll("-", "")), "range keeps only today");
+file = await download(() => page.getByRole("button", { name: "Export refunds" }).click());
+assert.ok(file.text.startsWith("\uFEFFrefund_number,refund_date,sale_number,user,method"), "refund header");
+assert.ok(file.text.includes("Customer changed their mind"), "today's refund is exported");
+await shot("export");
+await page.getByLabel("From").fill("2026-12-31");
+await page.getByLabel("To").fill("2026-01-01");
+await page.getByRole("button", { name: "Export sales" }).click();
+assert.match((await page.getByRole("alert").textContent()) ?? "", /'from' must not be after 'to'/);
+await page.getByLabel("From").fill("");
+await page.getByLabel("To").fill("");
+
+await page.getByRole("link", { name: "Products" }).click();
+await page.getByRole("heading", { name: "Products" }).waitFor();
+file = await download(() => page.getByRole("button", { name: "Export CSV" }).click());
+assert.equal(file.name, "pukio-products.csv");
+assert.ok(file.text.startsWith("\uFEFFsku,name,category,price,tax_rate_percent,stock,active,created_at"));
+assert.ok(file.text.includes("BEV-002,Cappuccino,Beverages,3.20,18.00,"), "money and rate are decimals");
+assert.ok(file.text.includes("TST-001"), "inactive products are exported too");
 
 // Users
 await page.getByRole("link", { name: "Users" }).click();
