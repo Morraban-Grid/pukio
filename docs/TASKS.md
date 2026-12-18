@@ -121,6 +121,30 @@ Status legend: `[x]` done and verified, `[ ]` pending. Each task references the 
 - [x] T-101 Playwright: download and assert CSV content; screenshot.
 - [x] T-102 README update, final audit, commit and push.
 
+## Phase 8 - Dashboard by date range (v1.3)
+
+### 8.0 Specification
+- [x] T-110 Specify FR-70..FR-80 and update UI-01 in `SPEC.md`; update `ARCHITECTURE.md`.
+
+### 8.1 Backend
+- [ ] T-111 Application: `ReportQuery`, range validation and limits (FR-70, FR-71, FR-80).
+- [ ] T-112 Domain and repository: effective `from`/`to`/`days` in the report; fix the end-of-day edge (FR-72, FR-73).
+- [ ] T-113 HTTP: `from`, `to`, `days` parameters and response fields (FR-70, FR-72).
+
+### 8.2 Backend tests
+- [ ] T-114 Service tests: precedence, defaults, limits, single bound, future dates.
+- [ ] T-115 Repository test: range filter, zero-filled series, consistency of daily sums (FR-73, FR-74).
+- [ ] T-116 API tests: parameters, 400 cases, response fields.
+
+### 8.3 Frontend
+- [ ] T-117 Pure date logic: presets, validation, URL parsing, series bucketing (+ unit tests) (FR-75..FR-77).
+- [ ] T-118 Dashboard: range selector, URL state, range-aware labels, chart with buckets (UI-01, FR-76..FR-78).
+- [ ] T-119 Dashboard export buttons (FR-79).
+
+### 8.4 Delivery
+- [ ] T-120 Playwright: presets, custom range, errors, URL persistence, chart buckets; screenshots.
+- [ ] T-121 README update, final audit, commit and push.
+
 ## Future
 - Barcode scanning, receipt printing, CSV export and date-range reports, multi-store,
   PostgreSQL adapter, password recovery, two-factor authentication.

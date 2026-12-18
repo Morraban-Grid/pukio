@@ -82,6 +82,15 @@ total    = sum(net) + sum(tax)
 5. Sale status (`completed`, `partially_refunded`, `refunded`) is derived, never stored, so it
    cannot drift. Reports subtract refunds by refund date.
 
+## Reports by date range
+
+`ReportUseCases.Summary` takes a `ReportQuery` (`Days` or `From`/`To`). `ReportService` turns it
+into a validated pair of local calendar days (at most 366 days) and calls the `ReportRepository`
+port, which returns the net-of-refunds read model. The repository is range-agnostic; all
+range rules live in the application layer. The frontend keeps the range in the URL and groups
+the daily series into days, weeks or months for display (pure, unit-tested logic in
+`frontend/src/domain/dateRange.ts`).
+
 ## CSV export
 
 The *data* is a use case; the *format* is an adapter concern. `ExportService` validates the
@@ -112,7 +121,7 @@ adapter over the same use case.
 | POST | `/api/sales` | Checkout - any user |
 | GET | `/api/sales`, `/api/sales/{id}` | History and receipt (with status and refunds) - any user |
 | POST | `/api/sales/{id}/refunds` | Refund items - admin |
-| GET | `/api/reports/summary?days=7` | KPIs, daily series, top products, low stock - admin |
+| GET | `/api/reports/summary?from=&to=` (or `?days=7`) | KPIs, daily series, top products, low stock for the range - admin |
 | GET | `/api/export/products.csv` | CSV of all products - admin |
 | GET | `/api/export/sales.csv?from=&to=` | CSV of sale lines - admin |
 | GET | `/api/export/refunds.csv?from=&to=` | CSV of refunded lines - admin |

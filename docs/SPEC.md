@@ -16,6 +16,8 @@ history and receipts, dashboard reports, single-currency (USD display) single-st
 
 **Added in v1.2:** CSV export of products, sales lines and refunds, with date-range filter.
 
+**Added in v1.3:** the dashboard and reports accept any date range.
+
 **Out of scope:** multi-store, hardware (printers, barcode scanners), offline mode,
 multi-currency, payment gateway integration, password recovery by email, two-factor auth.
 
@@ -105,6 +107,22 @@ multi-currency, payment gateway integration, password recovery by email, two-fac
 | FR-32 | Top products | Top 5 by units sold. |
 | FR-33 | Low stock | Active products with stock <= 10. |
 
+### Reports by date range (v1.3)
+| ID | Requirement | Acceptance criteria |
+|---|---|---|
+| FR-70 | Range parameters | `GET /api/reports/summary` accepts `from` and `to` (`YYYY-MM-DD`, inclusive). They must be given together. `days=N` (last N days, today included) still works. If `from`/`to` are present they take precedence over `days`. With no parameters the report covers the last 7 days. |
+| FR-71 | Limits | `from` must not be after `to`; the range is at most 366 days; invalid dates, a single bound or a longer range -> 400 with a clear message. Future dates are allowed (they simply have no sales). |
+| FR-72 | Effective range in the response | The response includes `from`, `to` and `days` (the range actually used), so clients never have to guess. |
+| FR-73 | Same rules as before | Sales count by sale date and refunds by refund date; every KPI is net of refunds. The daily series has exactly one entry per day of the range, zero-filled. |
+| FR-74 | Consistency | For any range, the sum of the daily revenue (and tax, and sales count) equals the report's revenue (tax, sales count). |
+| FR-75 | Presets and custom range (UI) | The dashboard offers *Today*, *Last 7 days*, *Last 30 days*, *This month*, *Last month*, *Year to date* and a custom From/To with *Apply*. The default is *Last 7 days*. |
+| FR-76 | Shareable URL | The selected range lives in the URL (`/?from=...&to=...`): reload, back button and links keep it. Invalid or incomplete URL parameters fall back to the default range. |
+| FR-77 | Readable chart | Up to 31 days: one bar per day. 32-120 days: one bar per week (Monday start). More than 120 days: one bar per month. Hovering a bar shows its exact period and values. Negative days (refunds larger than sales) are drawn as a minimal red bar and never break the layout. |
+| FR-78 | Range-aware labels | KPI titles and the page header show the selected range. *Low stock* always shows the current stock and says so. |
+| FR-79 | Export what you see | The dashboard has *Export sales* and *Export refunds* buttons that download the CSV of the selected range (same rules as FR-61..FR-63). |
+| FR-80 | Calendar days | Days are calendar days of the server's local time zone, the same ones stored in `created_at`; this is documented. |
+
+
 ## 3. Non-functional requirements
 
 | ID | Requirement |
@@ -125,7 +143,7 @@ multi-currency, payment gateway integration, password recovery by email, two-fac
 
 | ID | Screen | Contents |
 |---|---|---|
-| UI-01 | Dashboard | KPI cards, daily revenue chart, top products, low-stock alerts. |
+| UI-01 | Dashboard | Range selector (presets and custom), KPI cards, revenue chart, top products, low-stock alerts, export buttons. |
 | UI-02 | Point of Sale | Product grid with search and category filter, cart, discount, payment selector, totals, charge button, receipt dialog. |
 | UI-03 | Products | Table with search, create/edit dialog, deactivate action. |
 | UI-04 | Sales | History table with status; click a row to see the receipt, its refunds and (admin) the Refund action. |
