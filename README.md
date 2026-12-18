@@ -30,6 +30,15 @@ Searchable product grid, cart, order discount, payment method and live totals wi
 
 ![Point of Sale](docs/screenshots/pos.png)
 
+### Receipt printing
+Print any receipt or refund slip from the receipt dialog on 58 mm or 80 mm thermal paper or A4. The paper size and
+auto-print are remembered per device. Admins set the store name, address, phone, tax ID and footer in **Settings**.
+
+<p>
+  <img src="docs/screenshots/print-receipt.png" alt="Printed 80 mm receipt" width="260">
+  <img src="docs/screenshots/settings.png" alt="Settings page" width="640">
+</p>
+
 ### Barcode scanner
 A USB or Bluetooth scanner in keyboard mode (the common default) adds products to the cart. The status line confirms
 every scan and refuses unknown codes and anything beyond the available stock.
@@ -82,6 +91,26 @@ Catalog management with search, stock levels and per-product tax rates (read-onl
 - **Dashboard by date range** (up to 366 days) with presets, a shareable URL and one-click export of the range
 - Dashboard with revenue, average ticket, tax collected, refunds, top products and low stock
 - **CSV export** of products, sale lines and refunds with a date-range filter (opens correctly in Excel and Sheets)
+
+## Printing receipts
+
+Printing goes through the browser's print dialog, so it works with any printer the operating system knows (USB,
+network, Bluetooth thermal printers with their driver, or "Save as PDF"). Pukio only prepares the page: the receipt
+fills the paper width, with zero margins for thermal rolls, and nothing else of the application is printed.
+
+1. **Settings** (admin): enter the store information shown on receipts and press **Print test receipt** to check
+   the layout on your printer.
+2. In the receipt dialog choose the **paper size**. Tick **Print automatically after each sale** to print right
+   after every checkout (off by default). Both choices are stored in this browser only.
+3. **Print** prints the receipt; each refund has a **Print slip** button. Past receipts print the same data, so a
+   reprint is identical to the original.
+
+The receipt shows the lines, subtotal, discount, tax, total, payment, change and a **tax breakdown by rate**. In the
+browser print dialog turn off "Headers and footers" for a clean result. Tip for a thermal printer: pick its driver and
+a paper size that matches the roll (58 or 80 mm) in the dialog. Not supported: direct ESC/POS or USB printing, cash
+drawer kick and a barcode on the receipt.
+
+`GET /api/settings` (any user) and `PUT /api/settings` (admin) manage the store information.
 
 ## Barcode scanning
 

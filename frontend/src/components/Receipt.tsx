@@ -1,6 +1,8 @@
 import type { Sale } from "../api/types";
 import { formatMoney, formatRate } from "../domain/money";
 import Modal from "./Modal";
+import { usePrinter } from "./PrintHost";
+import PrintOptions from "./PrintOptions";
 import StatusChip from "./StatusChip";
 
 interface Props {
@@ -12,6 +14,7 @@ interface Props {
 }
 
 export default function Receipt({ sale, onClose, closeLabel = "Close", onRefund }: Props) {
+  const { print } = usePrinter();
   const refundedTotal = sale.refunds.reduce((n, r) => n + r.total, 0);
   return (
     <Modal onClose={onClose} className="receipt">
@@ -52,16 +55,19 @@ export default function Receipt({ sale, onClose, closeLabel = "Close", onRefund 
                 </div>
               </div>
               <span className="num refund-amount">−{formatMoney(r.total)}</span>
+              <button className="btn small" type="button" onClick={() => print({ kind: "refund", sale, refund: r })}>Print slip</button>
             </div>
           ))}
           <div className="refund-row total"><span>Net after refunds</span><span className="num">{formatMoney(sale.total - refundedTotal)}</span></div>
         </section>
       )}
 
+      <PrintOptions />
       <div className="modal-actions stack">
         {onRefund && sale.status !== "refunded" && (
           <button className="btn danger block" onClick={onRefund}>Refund…</button>
         )}
+        <button className="btn block" type="button" onClick={() => print({ kind: "sale", sale })}>Print</button>
         <button className="btn primary block" onClick={onClose}>{closeLabel}</button>
       </div>
     </Modal>

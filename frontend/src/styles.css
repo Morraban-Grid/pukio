@@ -147,3 +147,39 @@ select.input { appearance: auto; }
 .scan-status.muted { font-weight: 400; }
 .tile-code { font-family: ui-monospace, monospace; font-size: 11px; color: var(--muted); }
 .barcode-row { display: flex; gap: 8px; }
+
+/* ---- v1.5: settings and printing ---- */
+.settings-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; align-items: start; }
+.settings-grid .card { display: grid; gap: 12px; }
+.settings-grid h2 { font-size: 18px; margin: 0; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ok { color: var(--primary); font-weight: 600; margin: 0; }
+.print-options { display: grid; gap: 10px; margin: 12px 0; padding-top: 12px; border-top: 1px solid var(--border, #e3e8ee); font-size: 14px; }
+.print-options label { display: grid; gap: 4px; }
+.print-options label.check { display: flex; align-items: center; gap: 8px; }
+textarea.input { resize: vertical; font: inherit; }
+
+/* The print area never shows on screen; it is the only thing on the printed page. */
+#print-root { display: none; }
+@media print {
+  html, body { background: #fff !important; margin: 0; padding: 0; }
+  #root { display: none !important; }
+  #print-root { display: block; color: #000; font-family: ui-monospace, "DejaVu Sans Mono", Menlo, monospace; font-size: 11px; line-height: 1.35; }
+  #print-root[data-paper="58mm"] .printable { width: 52mm; padding: 3mm 3mm 6mm; font-size: 10px; }
+  #print-root[data-paper="80mm"] .printable { width: 74mm; padding: 3mm 3mm 6mm; }
+  #print-root[data-paper="a4"] .printable { width: 110mm; margin: 0 auto; font-size: 12px; }
+  .printable p { margin: 2px 0; overflow-wrap: anywhere; }
+  .printable hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; }
+  .pr-head { text-align: center; }
+  .pr-head h1 { font-size: 1.35em; margin: 0 0 2px; overflow-wrap: anywhere; }
+  .pr-lines { white-space: pre-line; }
+  .pr-title { text-align: center; font-size: 1.3em; letter-spacing: .2em; margin: 4px 0; }
+  .pr-item { break-inside: avoid; margin-bottom: 3px; }
+  .pr-name { overflow-wrap: anywhere; }
+  .pr-sub { font-size: .9em; }
+  .pr-row { display: flex; justify-content: space-between; gap: 6px; }
+  .pr-row span:first-child { overflow-wrap: anywhere; }
+  .pr-row span:last-child { white-space: nowrap; }
+  .pr-row.strong { font-weight: 700; font-size: 1.15em; }
+  .pr-footer { text-align: center; }
+}

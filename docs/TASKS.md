@@ -182,17 +182,17 @@ Status legend: `[x]` done and verified, `[ ]` pending. Each task references the 
 - [x] T-154 Backend tests: domain, repository, API (roles, validation, persistence).
 
 ### 10.2 Frontend logic
-- [ ] T-155 Pure logic: tax breakdown by rate, device print preferences (+ unit tests) (FR-113, FR-114, FR-116).
-- [ ] T-156 Settings context and API client (FR-110).
+- [x] T-155 Pure logic: tax breakdown by rate, device print preferences (+ unit tests) (FR-113, FR-114, FR-116).
+- [x] T-156 Settings context and API client (FR-110).
 
 ### 10.3 Frontend UI
-- [ ] T-157 Printable receipt and refund slip in a print portal; print CSS for 58/80 mm and A4 (FR-111, FR-112, FR-115, FR-117).
-- [ ] T-158 Receipt dialog: *Print*, refund slips, paper size and auto-print (FR-112..FR-115).
-- [ ] T-159 Settings page with test receipt (FR-118, UI-11).
+- [x] T-157 Printable receipt and refund slip in a print portal; print CSS for 58/80 mm and A4 (FR-111, FR-112, FR-115, FR-117).
+- [x] T-158 Receipt dialog: *Print*, refund slips, paper size and auto-print (FR-112..FR-115).
+- [x] T-159 Settings page with test receipt (FR-118, UI-11).
 
 ### 10.4 Delivery
-- [ ] T-160 Playwright: print media emulation, widths, one-page PDF, auto-print, refund slip, roles; screenshots.
-- [ ] T-161 README update, final audit, commit and push.
+- [x] T-160 Playwright: print media emulation, widths, one-page PDF, auto-print, refund slip, roles; screenshots.
+- [x] T-161 README update, final audit, commit and push.
 
 ## Future
 - Camera-based barcode scanning, label printing, direct ESC/POS/USB printing and a scannable receipt barcode,

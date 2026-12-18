@@ -1,6 +1,6 @@
 import { filenameFromDisposition } from "./download";
 import type {
-  CheckoutRequest, Product, ProductInput, Refund, RefundRequest, Report, Role, Sale, User,
+  CheckoutRequest, Product, ProductInput, Refund, RefundRequest, Report, Role, Sale, StoreSettings, User,
 } from "./types";
 
 /** An API error that keeps the HTTP status, so callers can tell "not found" from a failure. */
@@ -85,6 +85,8 @@ export const api = {
   updateUser: (id: number, c: UserChanges) => request<User>(`/users/${id}`, json("PUT", c)),
   // products
   listProducts: (search = "") => request<Product[]>(`/products?search=${encodeURIComponent(search)}`),
+  getSettings: () => request<StoreSettings>("/settings"),
+  updateSettings: (st: StoreSettings) => request<StoreSettings>("/settings", json("PUT", st)),
   /** Returns the active product with that barcode, or null when none matches. */
   getByBarcode: async (code: string): Promise<Product | null> => {
     try {

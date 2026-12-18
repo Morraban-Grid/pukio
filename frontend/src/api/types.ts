@@ -108,3 +108,11 @@ export interface Report {
   topProducts: { sku: string; name: string; units: number; revenue: number }[];
   lowStock: Product[];
 }
+
+export interface StoreSettings {
+  name: string;
+  address: string;
+  phone: string;
+  taxId: string;
+  footer: string;
+}

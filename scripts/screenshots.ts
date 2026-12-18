@@ -72,6 +72,10 @@ await cashier.waitForSelector("tr.clickable");
 await cashier.locator("tr.clickable").first().click();
 await cashier.waitForSelector(".receipt");
 assert.equal(await cashier.getByRole("button", { name: "Refund…" }).count(), 0, "cashiers cannot refund");
+assert.equal(await cashier.getByRole("button", { name: "Print", exact: true }).count(), 1, "cashiers can print receipts");
+assert.equal(await cashier.getByRole("link", { name: "Settings" }).count(), 0, "settings are admin only");
+assert.equal(await cashier.evaluate(async () => (await fetch("/api/settings")).status), 200, "any user can read the store info");
+assert.equal(await cashier.evaluate(async () => (await fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: "{\"name\":\"x\"}" })).status), 403);
 assert.equal(await cashier.getByRole("button", { name: "Export sales" }).count(), 0, "cashiers cannot export");
 await cashier.keyboard.press("Escape");
 await cashier.getByRole("button", { name: "Log out" }).click();
@@ -306,6 +310,111 @@ await page.locator("tr.clickable").first().click();
 await page.waitForSelector(".receipt");
 await page.keyboard.press("Escape");
 await page.waitForSelector(".modal", { state: "detached" });
+
+// ---------------------------------------------------------------- printing
+// window.print() is replaced by a recorder of what the print area contains at that moment.
+const stubPrint = () => page.evaluate(() => {
+  const w = window as unknown as { __prints: string[] };
+  w.__prints = [];
+  window.print = () => { w.__prints.push(document.getElementById("print-root")?.textContent ?? ""); };
+});
+const prints = (): Promise<string[]> => page.evaluate(() => (window as unknown as { __prints: string[] }).__prints);
+await stubPrint();
+
+await page.getByRole("link", { name: "Sales" }).click();
+await page.waitForSelector("tr.clickable");
+await page.locator("tr.clickable").first().click(); // the partially refunded sale
+await page.waitForSelector(".receipt");
+const dialogTotal = (await page.locator(".receipt .grand dd").textContent()) ?? "";
+await page.getByRole("button", { name: "Print", exact: true }).click();
+let printed = await prints();
+assert.equal(printed.length, 1);
+for (const text of ["Pukio Demo Store", "123 Market Street", "Tel 555-0100", "Receipt S-", "Cashier: Demo Admin", "Cappuccino", "TOTAL", "Tax 18%", "Thank you for your purchase!"])
+  assert.ok(printed[0].includes(text), `printed receipt has "${text}"`);
+assert.ok(printed[0].includes(dialogTotal), "the printed total is the stored total");
+assert.ok(!printed[0].includes("Refund…") && !printed[0].includes("Dashboard"), "no application chrome is printed");
+
+// paper size and the refund slip
+await page.getByLabel("Paper").selectOption("58mm");
+await page.getByRole("button", { name: "Print slip" }).click();
+printed = await prints();
+assert.equal(printed.length, 2);
+for (const text of ["REFUND", "R-", "Customer changed their mind", "TOTAL REFUNDED", "Returned by"]) assert.ok(printed[1].includes(text), `refund slip has "${text}"`);
+assert.equal(await page.locator("#print-root").getAttribute("data-paper"), "58mm");
+
+// what the paper looks like: print media hides the app and shows only the receipt, within the paper width
+const widths: Record<string, number> = { "58mm": 219, "80mm": 302 };
+for (const paper of ["58mm", "80mm"]) {
+  await page.getByLabel("Paper").selectOption(paper);
+  await page.getByRole("button", { name: "Print", exact: true }).click();
+  await page.setViewportSize({ width: widths[paper], height: 900 });
+  await page.emulateMedia({ media: "print" });
+  assert.equal(await page.locator("#root").isVisible(), false, "the application is hidden when printing");
+  assert.equal(await page.locator("#print-root").isVisible(), true);
+  const overflow = await page.evaluate(() => {
+    const box = document.querySelector(".printable")!.getBoundingClientRect();
+    const out = [...document.querySelectorAll(".printable *")].filter((e) => e.getBoundingClientRect().right > box.right + 0.5).length;
+    return { out, wider: box.width > window.innerWidth + 0.5, scroll: document.documentElement.scrollWidth > window.innerWidth + 1 };
+  });
+  assert.deepEqual(overflow, { out: 0, wider: false, scroll: false }, `${paper}: nothing overflows the paper width`);
+  if (paper === "80mm") await page.locator(".printable").screenshot({ path: `${out}print-receipt.png` });
+  const pdf: Buffer = await page.pdf({ width: paper, height: "2000mm", margin: { top: "0", bottom: "0", left: "0", right: "0" } });
+  const pages = (pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) ?? []).length;
+  assert.equal(pages, 1, `${paper}: the receipt fits one page`);
+  await page.emulateMedia({ media: "screen" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+}
+await page.getByLabel("Paper").selectOption("80mm");
+await page.getByRole("button", { name: "Close", exact: true }).first().click();
+await page.waitForSelector(".modal", { state: "detached" });
+
+// auto-print: only right after a sale, and only when switched on
+await page.getByRole("link", { name: "Point of Sale" }).click();
+await page.waitForSelector(".tile");
+await page.getByRole("button", { name: /Espresso/ }).click();
+await page.getByRole("button", { name: /^Charge/ }).click();
+await page.waitForSelector(".receipt");
+assert.equal((await prints()).length, 4, "no auto-print while the option is off");
+await page.getByLabel("Print automatically after each sale").check();
+await page.getByRole("button", { name: "New sale" }).click();
+await page.getByRole("button", { name: /Espresso/ }).click();
+await page.getByRole("button", { name: /^Charge/ }).click();
+await page.waitForSelector(".receipt");
+printed = await prints();
+assert.equal(printed.length, 5, "auto-print fires once per sale");
+assert.ok(printed[4].includes("Espresso") && printed[4].includes("TOTAL"));
+await page.getByLabel("Print automatically after each sale").uncheck();
+await page.getByRole("button", { name: "New sale" }).click();
+await page.getByRole("link", { name: "Sales" }).click();
+await page.waitForSelector("tr.clickable");
+await page.locator("tr.clickable").first().click();
+await page.waitForSelector(".receipt");
+assert.equal((await prints()).length, 5, "opening a past receipt never prints");
+await page.keyboard.press("Escape");
+
+// Settings: store information, plain-text safety, validation, test receipt
+await page.getByRole("link", { name: "Settings" }).click();
+await page.getByRole("heading", { name: "Settings" }).waitFor();
+await page.getByLabel("Store name").fill("<b>Bold</b> & Co");
+await page.getByLabel("Address").fill("1 Main St\nSuite <i>2</i>");
+await page.getByRole("button", { name: "Save", exact: true }).click();
+await page.getByRole("status").filter({ hasText: "Saved" }).waitFor();
+await page.getByRole("button", { name: "Print test receipt" }).click();
+printed = await prints();
+assert.equal(printed.length, 6);
+assert.ok(printed[5].includes("<b>Bold</b> & Co") && printed[5].includes("Suite <i>2</i>") && printed[5].includes("TEST-0001"));
+assert.equal(await page.locator("#print-root b, #print-root i").count(), 0, "store text is never interpreted as HTML");
+await page.getByLabel("Store name").fill("   ");
+await page.getByRole("button", { name: "Save", exact: true }).click();
+assert.match((await page.getByRole("alert").textContent()) ?? "", /store name is required/);
+await page.getByLabel("Store name").fill("Pukio Demo Store");
+await page.getByLabel("Address").fill("123 Market Street\nSpringfield");
+await shot("settings");
+await page.getByRole("button", { name: "Save", exact: true }).click();
+await page.getByRole("status").filter({ hasText: "Saved" }).waitFor();
+await page.reload();
+await page.getByLabel("Store name").waitFor();
+assert.equal(await page.getByLabel("Store name").inputValue(), "Pukio Demo Store", "settings persist");
 
 // CSV export: real downloads, checked byte by byte
 const download = async (click: () => Promise<void>) => {

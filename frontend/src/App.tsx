@@ -3,11 +3,13 @@ import { NavLink, Navigate, Route, Routes } from "react-router-dom";
 import type { Role } from "./api/types";
 import { useAuth } from "./auth/AuthContext";
 import ChangePassword from "./components/ChangePassword";
+import PrintHost from "./components/PrintHost";
 import Dashboard from "./pages/Dashboard";
 import Login from "./pages/Login";
 import Pos from "./pages/Pos";
 import Products from "./pages/Products";
 import SalesHistory from "./pages/SalesHistory";
+import Settings from "./pages/Settings";
 import Users from "./pages/Users";
 
 interface NavItem {
@@ -23,6 +25,7 @@ const links: NavItem[] = [
   { to: "/products", label: "Products", icon: "▤", roles: ["admin", "cashier"] },
   { to: "/sales", label: "Sales", icon: "≡", roles: ["admin", "cashier"] },
   { to: "/users", label: "Users", icon: "☺", roles: ["admin"] },
+  { to: "/settings", label: "Settings", icon: "⚙", roles: ["admin"] },
 ];
 
 export default function App() {
@@ -36,6 +39,7 @@ export default function App() {
   const home = isAdmin ? "/" : "/pos";
 
   return (
+    <PrintHost>
     <div className="shell">
       <aside className="sidebar">
         <div className="brand"><span className="logo">P</span> Pukio</div>
@@ -63,10 +67,12 @@ export default function App() {
           <Route path="/products" element={<Products />} />
           <Route path="/sales" element={<SalesHistory />} />
           <Route path="/users" element={isAdmin ? <Users /> : <Navigate to={home} replace />} />
+          <Route path="/settings" element={isAdmin ? <Settings /> : <Navigate to={home} replace />} />
           <Route path="*" element={<Navigate to={home} replace />} />
         </Routes>
       </main>
       {changingPassword && <ChangePassword onClose={() => setChangingPassword(false)} />}
     </div>
+    </PrintHost>
   );
 }

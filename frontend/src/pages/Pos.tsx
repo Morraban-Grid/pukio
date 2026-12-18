@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { api } from "../api/client";
 import type { PaymentMethod, Sale } from "../api/types";
+import { usePrinter } from "../components/PrintHost";
+import { loadPrintPrefs } from "../domain/print";
 import { beep, isMuted, setMuted } from "../components/beep";
 import Receipt from "../components/Receipt";
 import { useBarcodeScanner } from "../components/useBarcodeScanner";
@@ -22,6 +24,7 @@ export default function Pos() {
   const [error, setError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<Sale | null>(null);
   const [busy, setBusy] = useState(false);
+  const { print } = usePrinter();
 
   // ---- barcode scanning ----
   const [scanText, setScanText] = useState("");
@@ -91,6 +94,7 @@ export default function Pos() {
         payment, discountBp, tendered: payment === "cash" ? tenderedCents : 0,
       });
       setReceipt(sale);
+      if (loadPrintPrefs().autoPrint) print({ kind: "sale", sale });
       setCart([]); setDiscount("0"); setTendered("");
       reload();
     } catch (e) {
