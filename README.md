@@ -30,6 +30,12 @@ Searchable product grid, cart, order discount, payment method and live totals wi
 
 ![Point of Sale](docs/screenshots/pos.png)
 
+### Barcode scanner
+A USB or Bluetooth scanner in keyboard mode (the common default) adds products to the cart. The status line confirms
+every scan and refuses unknown codes and anything beyond the available stock.
+
+![Barcode scan in the POS](docs/screenshots/pos-scan.png)
+
 ### Receipt
 Every sale produces an itemized receipt with subtotal, discount, tax, total, change and the cashier.
 
@@ -66,6 +72,7 @@ Catalog management with search, stock levels and per-product tax rates (read-onl
 
 - Product catalog with SKU, category, price, tax rate and stock
 - Cart with quantity limits based on stock
+- **Barcode scanner support**: EAN-13/EAN-8/UPC-A/GTIN-14 with check-digit validation, internal codes, a generator for products without a printed code
 - Per-line tax and order-level percentage discount, rounded to the cent
 - Cash (with change), card and transfer payments
 - Atomic checkout: the sale and the stock update succeed or fail together
@@ -75,6 +82,21 @@ Catalog management with search, stock levels and per-product tax rates (read-onl
 - **Dashboard by date range** (up to 366 days) with presets, a shareable URL and one-click export of the range
 - Dashboard with revenue, average ticket, tax collected, refunds, top products and low stock
 - **CSV export** of products, sale lines and refunds with a date-range filter (opens correctly in Excel and Sheets)
+
+## Barcode scanning
+
+1. Give products a barcode in **Products** (type it, scan it into the field, or press **Generate** for an in-store EAN-13).
+2. Open the **Point of Sale** and scan. It works while the *Scan barcode* field is focused (the default) and also when the
+   focus is anywhere else on the page, even on a product button.
+3. Each scan adds one unit. Unknown codes, out-of-stock products and scans beyond the stock are refused with a message
+   and a different beep (mute it with the button; the choice is remembered).
+
+A scan is recognized as characters typed at most 50 ms apart and ended with Enter, so typing by hand in the search,
+discount or any other field is never mistaken for a scan. No scanner at hand? Type a code in the scan field and press
+Enter. The demo products have barcodes `2000000000015`, `2000000000022`, ... shown on their tiles.
+
+`GET /api/products/by-barcode/{code}` finds an active product; UPC-A and EAN-13 spellings of the same GTIN match each
+other. Barcodes are unique (409 otherwise). Not supported yet: camera scanning and label printing.
 
 ## Reports by date range
 
@@ -87,7 +109,7 @@ on the sale date and refunds on the refund date. Days are calendar days of the s
 
 | Endpoint (admin only) | Content |
 |---|---|
-| `GET /api/export/products.csv` | All products, inactive included |
+| `GET /api/export/products.csv` | All products, inactive included, with their barcode |
 | `GET /api/export/sales.csv?from=YYYY-MM-DD&to=YYYY-MM-DD` | One row per sale line, with status and refunded quantity |
 | `GET /api/export/refunds.csv?from=YYYY-MM-DD&to=YYYY-MM-DD` | One row per refunded line, with reason and restock flag |
 

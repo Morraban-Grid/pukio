@@ -2,6 +2,8 @@
 export interface Product {
   id: number;
   sku: string;
+  /** Optional, normalized by the server (uppercase). */
+  barcode: string;
   name: string;
   category: string;
   price: number;
@@ -9,7 +11,7 @@ export interface Product {
   stock: number;
   active: boolean;
 }
-export type ProductInput = Pick<Product, "sku" | "name" | "category" | "price" | "taxRateBp" | "stock">;
+export type ProductInput = Pick<Product, "sku" | "barcode" | "name" | "category" | "price" | "taxRateBp" | "stock">;
 
 export type PaymentMethod = "cash" | "card" | "transfer";
 

@@ -1,9 +1,12 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { api } from "../api/client";
 import type { PaymentMethod, Sale } from "../api/types";
+import { beep, isMuted, setMuted } from "../components/beep";
 import Receipt from "../components/Receipt";
+import { useBarcodeScanner } from "../components/useBarcodeScanner";
 import { useAsync } from "../components/useAsync";
-import { addToCart, computeTotals, setQuantity, type CartLine } from "../domain/cart";
+import { normalizeBarcode } from "../domain/barcode";
+import { addToCart, computeTotals, scanToCart, setQuantity, type CartLine } from "../domain/cart";
 import { formatMoney, formatRate, parseMoney } from "../domain/money";
 
 const payments: PaymentMethod[] = ["cash", "card", "transfer"];
@@ -20,11 +23,58 @@ export default function Pos() {
   const [receipt, setReceipt] = useState<Sale | null>(null);
   const [busy, setBusy] = useState(false);
 
+  // ---- barcode scanning ----
+  const [scanText, setScanText] = useState("");
+  const [scanMsg, setScanMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [muted, setMutedState] = useState(isMuted());
+  const scanInput = useRef<HTMLInputElement>(null);
+  const cartRef = useRef(cart);
+  cartRef.current = cart;
+
+  useEffect(() => {
+    if (!scanMsg) return;
+    const t = setTimeout(() => setScanMsg(null), 3000);
+    return () => clearTimeout(t);
+  }, [scanMsg]);
+  useEffect(() => scanInput.current?.focus(), []);
+
+  const say = (ok: boolean, text: string) => {
+    setScanMsg({ ok, text });
+    beep(ok);
+  };
+
+  async function onScan(raw: string) {
+    const code = normalizeBarcode(raw);
+    if (!code || document.querySelector(".modal-backdrop")) return; // ignore scans while a dialog (e.g. the receipt) is open
+    try {
+      const product = await api.getByBarcode(code);
+      if (!product) return say(false, `Unknown barcode ${code}`);
+      const r = scanToCart(cartRef.current, product);
+      cartRef.current = r.lines; // keep consecutive scans consistent before React re-renders
+      setCart(r.lines);
+      if (r.outcome === "added") say(true, `Added ${product.name} (×${r.quantity})`);
+      else if (r.outcome === "limit") say(false, `Only ${product.stock} in stock for ${product.name}`);
+      else say(false, `${product.name} is out of stock`);
+    } catch (e) {
+      say(false, (e as Error).message);
+    }
+  }
+  useBarcodeScanner(onScan);
+
+  function onScanKey(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const code = scanText;
+    setScanText("");
+    void onScan(code);
+  }
+  const toggleMute = () => { setMuted(!muted); setMutedState(!muted); };
+
   const categories = useMemo(() => ["All", ...new Set((products ?? []).map((p) => p.category))], [products]);
   const visible = (products ?? []).filter(
     (p) =>
       (category === "All" || p.category === category) &&
-      (p.name + p.sku).toLowerCase().includes(search.toLowerCase()),
+      (p.name + p.sku + p.barcode).toLowerCase().includes(search.toLowerCase()),
   );
 
   const discountBp = Math.min(10000, Math.max(0, Math.round((Number(discount) || 0) * 100)));
@@ -54,7 +104,22 @@ export default function Pos() {
     <div className="pos">
       <section>
         <header className="page-head"><h1>Point of Sale</h1></header>
-        <input className="input" placeholder="Search by name or SKU…" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <div className="scan-row">
+          <label className="scan-field">
+            <span aria-hidden="true">▥</span>
+            <input
+              ref={scanInput} className="input" aria-label="Scan barcode" placeholder="Scan barcode (or type it and press Enter)"
+              autoComplete="off" value={scanText} onChange={(e) => setScanText(e.target.value)} onKeyDown={onScanKey}
+            />
+          </label>
+          <button className="btn small" type="button" aria-pressed={muted} onClick={toggleMute} title="Turn the scan beep on or off">
+            {muted ? "🔇 Muted" : "🔊 Sound on"}
+          </button>
+        </div>
+        <p className={`scan-status ${scanMsg ? (scanMsg.ok ? "ok" : "error") : "muted"}`} role="status" aria-live="polite">
+          {scanMsg ? scanMsg.text : "Ready to scan"}
+        </p>
+        <input className="input" placeholder="Search by name, SKU or barcode…" value={search} onChange={(e) => setSearch(e.target.value)} />
         <div className="chips tabs">
           {categories.map((c) => (
             <button key={c} className={`chip ${c === category ? "selected" : ""}`} onClick={() => setCategory(c)}>{c}</button>
@@ -65,6 +130,7 @@ export default function Pos() {
             <button key={p.id} className="tile" disabled={p.stock === 0} onClick={() => setCart((c) => addToCart(c, p))}>
               <span className="tile-cat">{p.category}</span>
               <strong>{p.name}</strong>
+              {p.barcode && <span className="tile-code">{p.barcode}</span>}
               <span className="tile-price">{formatMoney(p.price)}</span>
               <span className={`muted small ${p.stock <= 5 ? "low" : ""}`}>
                 {p.stock === 0 ? "Out of stock" : `${p.stock} in stock`} · tax {formatRate(p.taxRateBp)}
@@ -118,7 +184,7 @@ export default function Pos() {
             <div><dt>Change</dt><dd>{formatMoney(tenderedCents - totals.total)}</dd></div>
           )}
         </dl>
-        {error && <p className="error">{error}</p>}
+        {error && <p className="error" role="alert">{error}</p>}
         <button className="btn primary block" disabled={cart.length === 0 || cashShort || busy} onClick={pay}>
           {busy ? "Processing…" : `Charge ${formatMoney(totals.total)}`}
         </button>

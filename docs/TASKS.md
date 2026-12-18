@@ -162,13 +162,13 @@ Status legend: `[x]` done and verified, `[ ]` pending. Each task references the 
 - [x] T-137 Repository, service and API tests: conflict, variants, inactive, search, export.
 
 ### 9.3 Frontend
-- [ ] T-138 Pure logic: barcode helpers, generator, `ScanBuffer`, cart scan rules (+ unit tests) (FR-95, FR-97, FR-98).
-- [ ] T-139 Scanner hook and POS integration: scan field, global capture, feedback and beep (FR-94, FR-96).
-- [ ] T-140 Products: barcode column, form field and *Generate* (FR-98, UI-10).
+- [x] T-138 Pure logic: barcode helpers, generator, `ScanBuffer`, cart scan rules (+ unit tests) (FR-95, FR-97, FR-98).
+- [x] T-139 Scanner hook and POS integration: scan field, global capture, feedback and beep (FR-94, FR-96).
+- [x] T-140 Products: barcode column, form field and *Generate* (FR-98, UI-10).
 
 ### 9.4 Delivery
-- [ ] T-141 Playwright: simulated scanner (fast keys), manual typing not a scan, unknown code, stock limit, duplicates; screenshots.
-- [ ] T-142 README update, final audit, commit and push.
+- [x] T-141 Playwright: simulated scanner (fast keys), manual typing not a scan, unknown code, stock limit, duplicates; screenshots.
+- [x] T-142 README update, final audit, commit and push.
 
 ## Future
 - Camera-based barcode scanning, label and receipt printing, comparison with the previous period, multi-store,

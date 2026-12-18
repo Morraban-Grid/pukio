@@ -3,6 +3,13 @@ import type {
   CheckoutRequest, Product, ProductInput, Refund, RefundRequest, Report, Role, Sale, User,
 } from "./types";
 
+/** An API error that keeps the HTTP status, so callers can tell "not found" from a failure. */
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
 let onUnauthorized: (() => void) | null = null;
 
 /** Registers what to do when the server says the session is gone (HTTP 401). */
@@ -19,7 +26,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (res.status === 401 && !path.startsWith("/auth/login")) onUnauthorized?.();
   if (res.status === 204) return undefined as T;
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((body as { error?: string }).error ?? `Request failed (${res.status})`);
+  if (!res.ok) throw new ApiError((body as { error?: string }).error ?? `Request failed (${res.status})`, res.status);
   return body as T;
 }
 
@@ -78,6 +85,15 @@ export const api = {
   updateUser: (id: number, c: UserChanges) => request<User>(`/users/${id}`, json("PUT", c)),
   // products
   listProducts: (search = "") => request<Product[]>(`/products?search=${encodeURIComponent(search)}`),
+  /** Returns the active product with that barcode, or null when none matches. */
+  getByBarcode: async (code: string): Promise<Product | null> => {
+    try {
+      return await request<Product>(`/products/by-barcode/${encodeURIComponent(code)}`);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return null;
+      throw e;
+    }
+  },
   createProduct: (p: ProductInput) => request<Product>("/products", json("POST", p)),
   updateProduct: (id: number, p: ProductInput) => request<Product>(`/products/${id}`, json("PUT", p)),
   deleteProduct: (id: number) => request<void>(`/products/${id}`, { method: "DELETE" }),

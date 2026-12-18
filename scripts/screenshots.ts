@@ -19,6 +19,12 @@ const newPage = async () => {
 };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const shotOf = (page: any) => (name: string) => page.screenshot({ path: `${out}${name}.png` });
+// A hardware scanner emulates a keyboard: the code is typed with no pause between keys, then Enter.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const scan = async (page: any, code: string) => {
+  await page.keyboard.type(code);
+  await page.keyboard.press("Enter");
+};
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function signIn(page: any, user: string, pass: string) {
   await page.getByLabel("Username").fill(user);
@@ -44,6 +50,10 @@ const cashier = await newPage();
 await cashier.goto(base);
 await signIn(cashier, "cashier", "cashier123");
 await cashier.waitForSelector(".tile"); // cashiers land on the POS
+const cashierProducts = await cashier.evaluate(async () => (await fetch("/api/products")).json());
+await scan(cashier, cashierProducts.find((p: { name: string }) => p.name === "Espresso").barcode);
+await cashier.locator(".scan-status", { hasText: "Added Espresso (×1)" }).waitFor();
+await cashier.getByRole("button", { name: "Clear" }).click();
 assert.ok(cashier.url().endsWith("/pos"));
 assert.equal(await cashier.getByRole("link", { name: "Dashboard" }).count(), 0, "cashier must not see the dashboard");
 assert.equal(await cashier.getByRole("link", { name: "Users" }).count(), 0, "cashier must not see users");
@@ -168,6 +178,60 @@ await page.getByLabel("Cash tendered").fill("5");
 assert.ok(await page.getByRole("button", { name: /^Charge/ }).isEnabled());
 await page.getByRole("button", { name: "Clear" }).click();
 
+// Barcode scanner
+await page.reload(); // a fresh POS focuses the scan field
+await page.waitForSelector(".tile");
+assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Scan barcode");
+const catalog = await page.evaluate(async () => (await fetch("/api/products")).json());
+const codeOf = (name: string): string => catalog.find((p: { name: string }) => p.name === name).barcode;
+const [capCode, granolaCode] = [codeOf("Cappuccino"), codeOf("Granola Bar")];
+assert.match(capCode, /^200\d{10}$/, "demo products have valid EAN-13 barcodes");
+const scanMsg = (text: string) => page.locator(".scan-status", { hasText: text }).waitFor();
+const qtyOf = async (name: string) => Number(await page.locator(".cart-lines li", { hasText: name }).locator(".qty span").textContent());
+
+await scan(page, capCode); // scan field focused
+await scanMsg("Added Cappuccino (×1)");
+await page.getByRole("button", { name: /Espresso/ }).click(); // the focus is now on a product tile
+await scan(page, capCode); // global capture; its Enter must NOT click the focused tile
+await scanMsg("Added Cappuccino (×2)");
+assert.equal(await qtyOf("Cappuccino"), 2);
+assert.equal(await qtyOf("Espresso"), 1, "the scanner's Enter does not press the focused button");
+
+// a person typing is not a scan
+const searchBox = page.getByPlaceholder("Search by name, SKU or barcode…");
+await searchBox.click();
+await searchBox.pressSequentially(capCode, { delay: 90 });
+await page.keyboard.press("Enter");
+assert.equal(await qtyOf("Cappuccino"), 2, "typing in another field never adds to the cart");
+assert.equal(await page.locator(".tile").count(), 1, "the typed barcode filters the products");
+await searchBox.fill("");
+
+// unknown code, and manual entry in the scan field at human speed
+await page.getByLabel("Scan barcode").fill("9999999999999");
+await page.keyboard.press("Enter");
+await scanMsg("Unknown barcode 9999999999999");
+await page.getByLabel("Scan barcode").pressSequentially(granolaCode, { delay: 80 });
+await page.keyboard.press("Enter");
+await scanMsg("Added Granola Bar (×1)");
+
+// stock limit: Granola Bar has 5 units
+for (let i = 2; i <= 5; i++) {
+  await scan(page, granolaCode);
+  await scanMsg(`Added Granola Bar (×${i})`);
+}
+await scan(page, granolaCode);
+await scanMsg("Only 5 in stock for Granola Bar");
+assert.equal(await qtyOf("Granola Bar"), 5, "the cart never exceeds the stock");
+await shot("pos-scan");
+
+// mute toggle is remembered
+await page.getByRole("button", { name: /Sound on/ }).click();
+await page.reload();
+await page.getByRole("button", { name: /Muted/ }).waitFor();
+await page.getByRole("button", { name: /Muted/ }).click();
+await page.getByRole("button", { name: /Sound on/ }).waitFor();
+await page.getByRole("button", { name: "Clear" }).click().catch(() => undefined);
+
 // Products: create through the form, then see it in the list
 await page.getByRole("link", { name: "Products" }).click();
 await page.waitForSelector("table.data");
@@ -177,15 +241,34 @@ await page.getByLabel("Name").fill("Test Matcha Latte");
 await page.getByLabel("Category").fill("Beverages");
 await page.getByLabel("Price").fill("4.20");
 await page.getByLabel("Stock").fill("25");
+await page.getByRole("button", { name: "Generate" }).click();
+const generated = await page.getByLabel("Barcode (optional)").inputValue();
+assert.match(generated, /^200\d{10}$/, "Generate fills an in-store EAN-13");
 await shot("product-form");
 await page.getByRole("button", { name: "Save" }).click();
 await page.getByText("Test Matcha Latte").waitFor();
-await page.getByPlaceholder("Search by name or SKU…").fill("matcha");
+// the new barcode is shown and searchable
+assert.ok((await page.locator("table.data tbody tr", { hasText: "Test Matcha Latte" }).textContent())?.includes(generated));
+// a second product cannot reuse it, and a wrong check digit is rejected
+await page.getByRole("button", { name: "+ New product" }).click();
+await page.getByLabel("SKU").fill("tst-002");
+await page.getByLabel("Name").fill("Barcode Clash");
+await page.getByLabel("Price").fill("1");
+await page.getByLabel("Barcode (optional)").fill(generated);
+await page.getByRole("button", { name: "Save" }).click();
+assert.match((await page.getByRole("alert").textContent()) ?? "", /already used/);
+await page.getByLabel("Barcode (optional)").fill("5901234123458");
+await page.getByRole("button", { name: "Save" }).click();
+assert.match((await page.getByRole("alert").textContent()) ?? "", /check digit/);
+await page.getByLabel("Barcode (optional)").press("Enter"); // a scanner's Enter must not submit the form
+assert.ok(await page.getByRole("alert").isVisible());
+await page.keyboard.press("Escape");
+await page.getByPlaceholder("Search by name, SKU or barcode…").fill("matcha");
 await page.waitForFunction(() => document.querySelectorAll("table.data tbody tr").length === 1);
 page.once("dialog", (d: { accept: () => Promise<void> }) => d.accept());
 await page.getByRole("button", { name: "Deactivate" }).click();
 await page.waitForFunction(() => document.querySelectorAll("table.data tbody tr").length === 0);
-await page.getByPlaceholder("Search by name or SKU…").fill("");
+await page.getByPlaceholder("Search by name, SKU or barcode…").fill("");
 await page.waitForSelector("table.data tbody tr");
 await shot("products");
 
@@ -260,8 +343,8 @@ await page.getByRole("link", { name: "Products" }).click();
 await page.getByRole("heading", { name: "Products" }).waitFor();
 file = await download(() => page.getByRole("button", { name: "Export CSV" }).click());
 assert.equal(file.name, "pukio-products.csv");
-assert.ok(file.text.startsWith("\uFEFFsku,name,category,price,tax_rate_percent,stock,active,created_at"));
-assert.ok(file.text.includes("BEV-002,Cappuccino,Beverages,3.20,18.00,"), "money and rate are decimals");
+assert.ok(file.text.startsWith("\uFEFFsku,barcode,name,category,price,tax_rate_percent,stock,active,created_at"));
+assert.ok(file.text.includes(`BEV-002,${capCode},Cappuccino,Beverages,3.20,18.00,`), "barcode, money and rate are decimals");
 assert.ok(file.text.includes("TST-001"), "inactive products are exported too");
 
 // Users

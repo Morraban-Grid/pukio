@@ -41,3 +41,21 @@ export function setQuantity(lines: CartLine[], productId: number, quantity: numb
     .map((l) => (l.product.id === productId ? { ...l, quantity: Math.min(quantity, l.product.stock) } : l))
     .filter((l) => l.quantity > 0);
 }
+
+export type ScanOutcome = "added" | "out_of_stock" | "limit";
+
+/**
+ * Adds one unit of a scanned product, with the same stock rules as clicking
+ * the product. The fresh product replaces the cached one so the limit uses
+ * the latest stock.
+ */
+export function scanToCart(lines: CartLine[], product: Product): { lines: CartLine[]; outcome: ScanOutcome; quantity: number } {
+  if (product.stock <= 0) return { lines, outcome: "out_of_stock", quantity: 0 };
+  const existing = lines.find((l) => l.product.id === product.id);
+  const next = (existing?.quantity ?? 0) + 1;
+  if (next > product.stock) return { lines, outcome: "limit", quantity: existing?.quantity ?? 0 };
+  const updated = existing
+    ? lines.map((l) => (l.product.id === product.id ? { product, quantity: next } : l))
+    : [...lines, { product, quantity: 1 }];
+  return { lines: updated, outcome: "added", quantity: next };
+}

@@ -16,7 +16,7 @@ export default function Users() {
         <h1>Users</h1>
         <button className="btn primary" onClick={() => setEditing("new")}>+ New user</button>
       </header>
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       <div className="card flush">
         <table className="data">
           <thead>

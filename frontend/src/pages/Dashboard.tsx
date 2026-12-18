@@ -74,7 +74,7 @@ export default function Dashboard() {
   );
 
   if (!r) {
-    return <>{header}{error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>}</>;
+    return <>{header}{error ? <p className="error" role="alert">{error}</p> : <p className="muted">Loading…</p>}</>;
   }
 
   const { granularity, buckets } = bucketSeries(r.daily);
@@ -91,7 +91,7 @@ export default function Dashboard() {
   return (
     <div className={loading ? "dim" : ""}>
       {header}
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       <section className="kpis">
         {kpis.map((k) => (
           <div className="card kpi" key={k.label}>

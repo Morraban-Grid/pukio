@@ -55,7 +55,7 @@ export default function SalesHistory() {
           {exportError && <span className="error" role="alert">{exportError}</span>}
         </section>
       )}
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       <div className="card flush">
         <table className="data">
           <thead>
