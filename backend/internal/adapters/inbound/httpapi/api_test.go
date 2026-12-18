@@ -573,3 +573,88 @@ func TestReportComparisonAPI(t *testing.T) {
 		t.Fatalf("cashiers cannot read reports: %d", code)
 	}
 }
+
+// A user who must change their password reaches only me, logout and password (FR-151).
+func TestMustChangePasswordRestrictsTheSession(t *testing.T) {
+	h := newAPI(t)
+	admin := login(t, h, "admin", "admin123")
+
+	// created by an admin: restricted by default, the flag is visible to admins
+	code, u, _ := admin.do("POST", "/api/users", `{"username":"temp","displayName":"Temp","password":"temp-pass-1","role":"admin"}`)
+	if code != 201 || u["mustChangePassword"] != true {
+		t.Fatalf("create: %d %v", code, u)
+	}
+	// opting out is possible
+	if code, v, _ := admin.do("POST", "/api/users", `{"username":"free","displayName":"Free","password":"free-pass-1","role":"cashier","mustChangePassword":false}`); code != 201 || v["mustChangePassword"] != false {
+		t.Fatalf("opt out: %d %v", code, v)
+	}
+	if code := login(t, h, "free", "free-pass-1").code("GET", "/api/products", ""); code != 200 {
+		t.Fatalf("a user without the flag works normally: %d", code)
+	}
+
+	temp := &client{t: t, h: h}
+	code, me, _ := temp.do("POST", "/api/auth/login", `{"username":"temp","password":"temp-pass-1"}`)
+	if code != 200 || me["mustChangePassword"] != true {
+		t.Fatalf("login: %d %v", code, me)
+	}
+	// even an admin gets 403 everywhere else, with a clear message
+	for _, r := range [][2]string{
+		{"GET", "/api/products"}, {"POST", "/api/products"}, {"GET", "/api/products/1"}, {"PUT", "/api/products/1"},
+		{"DELETE", "/api/products/1"}, {"GET", "/api/products/by-barcode/123456"}, {"POST", "/api/sales"}, {"GET", "/api/sales"},
+		{"GET", "/api/sales/1"}, {"POST", "/api/sales/1/refunds"}, {"GET", "/api/reports/summary"}, {"GET", "/api/users"},
+		{"POST", "/api/users"}, {"PUT", "/api/users/1"}, {"GET", "/api/settings"}, {"PUT", "/api/settings"},
+		{"GET", "/api/export/products.csv"}, {"GET", "/api/export/sales.csv"}, {"GET", "/api/export/refunds.csv"},
+	} {
+		code, body, _ := temp.do(r[0], r[1], `{}`)
+		if code != 403 || body["error"] != "you must change your password first" {
+			t.Errorf("%s %s = %d %v, want 403 with the password message", r[0], r[1], code, body)
+		}
+	}
+	if code, body, _ := temp.do("GET", "/api/auth/me", ""); code != 200 || body["mustChangePassword"] != true {
+		t.Fatalf("me: %d %v", code, body)
+	}
+	// wrong current, same password and weak password are refused and keep the restriction
+	for _, b := range []string{
+		`{"current":"nope","new":"brand-new-pass"}`, `{"current":"temp-pass-1","new":"temp-pass-1"}`, `{"current":"temp-pass-1","new":"short"}`,
+	} {
+		if code := temp.code("POST", "/api/auth/password", b); code != 400 {
+			t.Errorf("%s = %d, want 400", b, code)
+		}
+	}
+	if code := temp.code("GET", "/api/products", ""); code != 403 {
+		t.Fatalf("still restricted: %d", code)
+	}
+	// a valid change lifts it; the session survives
+	if code := temp.code("POST", "/api/auth/password", `{"current":"temp-pass-1","new":"brand-new-pass"}`); code != 204 && code != 200 {
+		t.Fatalf("change: %d", code)
+	}
+	if code, body, _ := temp.do("GET", "/api/auth/me", ""); code != 200 || body["mustChangePassword"] != false {
+		t.Fatalf("flag cleared: %d %v", code, body)
+	}
+	if code := temp.code("GET", "/api/users", ""); code != 200 {
+		t.Fatalf("admin works after the change: %d", code)
+	}
+
+	// an admin reset makes it temporary again; logout always works while restricted
+	if code := admin.code("PUT", "/api/users/"+id(u, "id"), `{"newPassword":"reset-pass-123"}`); code != 200 {
+		t.Fatalf("reset: %d", code)
+	}
+	again := login(t, h, "temp", "reset-pass-123")
+	if code := again.code("GET", "/api/products", ""); code != 403 {
+		t.Fatalf("restricted after a reset: %d", code)
+	}
+	if code := again.code("POST", "/api/auth/logout", ""); code != 204 && code != 200 {
+		t.Fatalf("logout while restricted: %d", code)
+	}
+	if code := again.code("GET", "/api/auth/me", ""); code != 401 {
+		t.Fatalf("logged out: %d", code)
+	}
+	// the admin's own session is never affected by resetting someone else
+	if code := admin.code("GET", "/api/users", ""); code != 200 {
+		t.Fatalf("admin unaffected: %d", code)
+	}
+	// demo users are not restricted
+	if code := login(t, h, "cashier", "cashier123").code("GET", "/api/products", ""); code != 200 {
+		t.Fatalf("demo cashier: %d", code)
+	}
+}

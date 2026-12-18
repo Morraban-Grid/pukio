@@ -208,9 +208,9 @@ Status legend: `[x]` done and verified, `[ ]` pending. Each task references the 
 ## Phase 12 - Same period last year and mandatory password change (v1.7)
 
 - [x] T-180 Specify FR-140..FR-156 and UI-13; update `ARCHITECTURE.md`.
-- [ ] T-181 Backend: `compare=year` with the 29 February rule; tests (FR-140..FR-142).
-- [ ] T-182 Backend: `MustChangePassword` (domain, migration 5, repository, services, DTO) (FR-150, FR-152, FR-153).
-- [ ] T-183 HTTP: enforcement in the middleware, error mapping, create-user option; tests for every route (FR-151, FR-155).
+- [x] T-181 Backend: `compare=year` with the 29 February rule; tests (FR-140..FR-142).
+- [x] T-182 Backend: `MustChangePassword` (domain, migration 5, repository, services, DTO) (FR-150, FR-152, FR-153).
+- [x] T-183 HTTP: enforcement in the middleware, error mapping, create-user option; tests for every route (FR-151, FR-155).
 - [ ] T-184 Frontend: compare selector with the year option; forced password screen; Users form and status (FR-143, FR-154, UI-13).
 - [ ] T-185 Playwright: year comparison, forced change flow (restricted API, wrong/same password, success), screenshots.
 - [ ] T-186 README update, final audit, commit and push.

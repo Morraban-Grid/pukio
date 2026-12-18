@@ -220,3 +220,79 @@ func TestBootstrap(t *testing.T) {
 		t.Fatal("must not bootstrap twice")
 	}
 }
+
+func TestMustChangePasswordLifecycle(t *testing.T) {
+	e := newAuthEnv(t)
+	ctx := context.Background()
+	// created by an admin with the flag: the user starts restricted
+	u, err := e.users.Create(ctx, application.CreateUserCommand{Username: "ana", DisplayName: "Ana", Password: "temp-pass-1", Role: domain.RoleCashier, MustChangePassword: true})
+	if err != nil || !u.MustChangePassword {
+		t.Fatalf("create: %+v %v", u, err)
+	}
+	token, logged, err := e.auth.Login(ctx, "ana", "temp-pass-1")
+	if err != nil || !logged.MustChangePassword {
+		t.Fatalf("login keeps the flag: %v", err)
+	}
+	// the new password must be different, and valid
+	if err := e.auth.ChangePassword(ctx, u.ID, token, "temp-pass-1", "temp-pass-1"); !errors.Is(err, domain.ErrValidation) {
+		t.Fatalf("same password: %v", err)
+	}
+	if err := e.auth.ChangePassword(ctx, u.ID, token, "temp-pass-1", "short"); !errors.Is(err, domain.ErrValidation) {
+		t.Fatalf("weak password: %v", err)
+	}
+	if got, _ := e.auth.Authenticate(ctx, token); !got.MustChangePassword {
+		t.Fatal("a failed change must not clear the flag")
+	}
+	if err := e.auth.ChangePassword(ctx, u.ID, token, "temp-pass-1", "my-own-pass"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := e.auth.Authenticate(ctx, token); got.MustChangePassword {
+		t.Fatal("the flag is cleared by a successful change")
+	}
+	if _, after, _ := e.auth.Login(ctx, "ana", "my-own-pass"); after.MustChangePassword {
+		t.Fatal("and stays cleared")
+	}
+
+	// an admin resetting the password forces a change again, and ends the sessions
+	admin, _ := e.userRepo.GetByUsername(ctx, "admin")
+	pw := "reset-by-admin"
+	if _, err := e.users.Update(ctx, admin.ID, application.UpdateUserCommand{ID: u.ID, NewPassword: &pw}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.auth.Authenticate(ctx, token); err == nil {
+		t.Fatal("sessions end on reset")
+	}
+	if _, again, _ := e.auth.Login(ctx, "ana", pw); !again.MustChangePassword {
+		t.Fatal("a reset password is temporary")
+	}
+	// changing only the name does not set the flag
+	other, _ := e.users.Create(ctx, application.CreateUserCommand{Username: "bob", DisplayName: "Bob", Password: "bob-pass-1", Role: domain.RoleCashier})
+	name := "Robert"
+	if got, _ := e.users.Update(ctx, admin.ID, application.UpdateUserCommand{ID: other.ID, DisplayName: &name}); got.MustChangePassword {
+		t.Fatal("only password resets set the flag")
+	}
+}
+
+func TestBootstrapFlags(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		o    application.BootstrapOptions
+		want map[string]bool
+	}{
+		{"demo users are ready to use", application.BootstrapOptions{Demo: true}, map[string]bool{"admin": false, "cashier": false}},
+		{"generated password", application.BootstrapOptions{}, map[string]bool{"admin": true}},
+		{"password from the environment", application.BootstrapOptions{Username: "root", Password: "from-env-123"}, map[string]bool{"root": true}},
+	} {
+		ur := newMemUsers()
+		us := application.NewUserService(ur, newMemSessions(), fakeHasher{}, newClock())
+		if _, err := us.Bootstrap(context.Background(), c.o); err != nil {
+			t.Fatal(err)
+		}
+		for name, want := range c.want {
+			u, err := ur.GetByUsername(context.Background(), name)
+			if err != nil || u.MustChangePassword != want {
+				t.Errorf("%s: %s mustChange=%v, want %v (%v)", c.name, name, u.MustChangePassword, want, err)
+			}
+		}
+	}
+}

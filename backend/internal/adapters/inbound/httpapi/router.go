@@ -49,16 +49,18 @@ func currentUser(ctx context.Context) domain.User {
 // requires a session; role checks are declared next to each route.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-	anyUser := func(h http.HandlerFunc) http.Handler { return s.authenticate(h) }
-	adminOnly := func(h http.HandlerFunc) http.Handler { return s.authenticate(requireAdmin(h)) }
+	anyUser := func(h http.HandlerFunc) http.Handler { return s.authenticate(h, false) }
+	adminOnly := func(h http.HandlerFunc) http.Handler { return s.authenticate(requireAdmin(h), false) }
+	// The few routes a user who must change their password may still use (FR-151).
+	pendingOK := func(h http.HandlerFunc) http.Handler { return s.authenticate(h, true) }
 
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	mux.HandleFunc("POST /api/auth/login", s.login)
-	mux.Handle("POST /api/auth/logout", anyUser(s.logout))
-	mux.Handle("GET /api/auth/me", anyUser(s.me))
-	mux.Handle("POST /api/auth/password", anyUser(s.changePassword))
+	mux.Handle("POST /api/auth/logout", pendingOK(s.logout))
+	mux.Handle("GET /api/auth/me", pendingOK(s.me))
+	mux.Handle("POST /api/auth/password", pendingOK(s.changePassword))
 
 	mux.Handle("GET /api/products", anyUser(s.listProducts))
 	mux.Handle("GET /api/products/{id}", anyUser(s.getProduct))
@@ -97,7 +99,7 @@ func (s *Server) Handler() http.Handler {
 
 // ---- middleware ----
 
-func (s *Server) authenticate(next http.Handler) http.Handler {
+func (s *Server) authenticate(next http.Handler, allowPasswordChangePending bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c, err := r.Cookie(sessionCookie)
 		if err != nil {
@@ -108,6 +110,10 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 		if err != nil {
 			s.clearCookie(w)
 			writeError(w, err)
+			return
+		}
+		if user.MustChangePassword && !allowPasswordChangePending {
+			writeError(w, domain.ErrPasswordChangeRequired)
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, user)))
@@ -209,7 +215,8 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, err := s.Users.Create(r.Context(), application.CreateUserCommand{Username: dto.Username,
-		DisplayName: dto.DisplayName, Password: dto.Password, Role: domain.Role(dto.Role)})
+		DisplayName: dto.DisplayName, Password: dto.Password, Role: domain.Role(dto.Role),
+		MustChangePassword: dto.MustChangePassword == nil || *dto.MustChangePassword})
 	respond(w, toUserDTO(u), err, http.StatusCreated)
 }
 

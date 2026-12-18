@@ -109,6 +109,8 @@ CREATE TABLE store_settings (
 	tax_id  TEXT NOT NULL,
 	footer  TEXT NOT NULL
 );
+`, `
+ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0;
 `}
 
 // Open opens (and migrates) the database at dsn, e.g. "file:pukio.db" or ":memory:".

@@ -205,17 +205,18 @@ type refundRequestDTO struct {
 }
 
 type userDTO struct {
-	ID          int64     `json:"id"`
-	Username    string    `json:"username"`
-	DisplayName string    `json:"displayName"`
-	Role        string    `json:"role"`
-	Active      bool      `json:"active"`
-	CreatedAt   time.Time `json:"createdAt"`
+	ID                 int64     `json:"id"`
+	Username           string    `json:"username"`
+	DisplayName        string    `json:"displayName"`
+	Role               string    `json:"role"`
+	Active             bool      `json:"active"`
+	CreatedAt          time.Time `json:"createdAt"`
+	MustChangePassword bool      `json:"mustChangePassword"`
 }
 
 // toUserDTO never includes the password hash.
 func toUserDTO(u domain.User) userDTO {
-	return userDTO{u.ID, u.Username, u.DisplayName, string(u.Role), u.Active, u.CreatedAt}
+	return userDTO{u.ID, u.Username, u.DisplayName, string(u.Role), u.Active, u.CreatedAt, u.MustChangePassword}
 }
 
 type loginDTO struct {
@@ -233,6 +234,8 @@ type createUserDTO struct {
 	DisplayName string `json:"displayName"`
 	Password    string `json:"password"`
 	Role        string `json:"role"`
+	// MustChangePassword defaults to true when omitted.
+	MustChangePassword *bool `json:"mustChangePassword"`
 }
 
 type updateUserDTO struct {

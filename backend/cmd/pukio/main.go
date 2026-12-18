@@ -57,7 +57,7 @@ func main() {
 		if seed {
 			log.Printf("demo users created: admin / admin123 and cashier / cashier123 (demo only!)")
 		} else if res.GeneratedPassword != "" {
-			log.Printf("initial admin created. username: %s  password: %s  (shown once, change it after signing in)", res.Username, res.GeneratedPassword)
+			log.Printf("initial admin created. username: %s  password: %s  (shown once; you must change it at the first sign-in)", res.Username, res.GeneratedPassword)
 		} else {
 			log.Printf("initial admin %q created from the environment", res.Username)
 		}

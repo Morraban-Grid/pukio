@@ -125,6 +125,10 @@ func (s *AuthService) ChangePassword(ctx context.Context, userID int64, currentT
 	if err := domain.ValidatePassword(next); err != nil {
 		return err
 	}
+	if s.hasher.Compare(user.PasswordHash, next) == nil {
+		return &domain.ValidationError{Msg: "the new password must be different from the current one"}
+	}
+	user.MustChangePassword = false
 	if user.PasswordHash, err = s.hasher.Hash(next); err != nil {
 		return err
 	}

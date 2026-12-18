@@ -22,7 +22,7 @@ func TestMigrationsAreVersionedAndIdempotent(t *testing.T) {
 		}
 		var v int
 		_ = db.QueryRow("PRAGMA user_version").Scan(&v)
-		if v != 4 {
+		if v != 5 {
 			t.Fatalf("user_version = %d", v)
 		}
 		db.Close()
@@ -458,5 +458,33 @@ func TestSettingsRepository(t *testing.T) {
 	}
 	if _, err := svc.Update(ctx, domain.StoreSettings{}); !errors.Is(err, domain.ErrValidation) {
 		t.Fatal("invalid settings must not be saved")
+	}
+}
+
+func TestMustChangePasswordIsPersisted(t *testing.T) {
+	ctx := context.Background()
+	db, err := sqlite.Open("file:mustchange_test?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	r := sqlite.NewUserRepository(db)
+	u := &domain.User{Username: "ana", DisplayName: "Ana", Role: domain.RoleCashier, Active: true, PasswordHash: "h", CreatedAt: time.Now(), MustChangePassword: true}
+	if err := r.Create(ctx, u); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := r.GetByID(ctx, u.ID); !got.MustChangePassword {
+		t.Fatal("stored on create")
+	}
+	u.MustChangePassword = false
+	if err := r.Update(ctx, u); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := r.GetByUsername(ctx, "ana"); got.MustChangePassword {
+		t.Fatal("cleared on update")
+	}
+	all, _ := r.List(ctx)
+	if len(all) != 1 || all[0].MustChangePassword {
+		t.Fatalf("list: %+v", all)
 	}
 }

@@ -91,6 +91,8 @@ type AuthUseCases interface {
 type CreateUserCommand struct {
 	Username, DisplayName, Password string
 	Role                            domain.Role
+	// MustChangePassword forces a new password at the first sign-in (FR-150).
+	MustChangePassword bool
 }
 
 // UpdateUserCommand changes only the fields that are not nil.

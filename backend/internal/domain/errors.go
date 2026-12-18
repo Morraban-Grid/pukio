@@ -11,7 +11,9 @@ var (
 	ErrConflict          = errors.New("resource already exists")
 	ErrUnauthenticated   = errors.New("authentication required")
 	ErrForbidden         = errors.New("you do not have permission to do this")
-	ErrTooManyAttempts   = errors.New("too many failed attempts, try again in a minute")
+	// ErrPasswordChangeRequired is a kind of forbidden: the user must set a new password first.
+	ErrPasswordChangeRequired error = &msgError{"you must change your password first", ErrForbidden}
+	ErrTooManyAttempts              = errors.New("too many failed attempts, try again in a minute")
 )
 
 type msgError struct {

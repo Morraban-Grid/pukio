@@ -29,6 +29,8 @@ type User struct {
 	Active       bool
 	PasswordHash string
 	CreatedAt    time.Time
+	// MustChangePassword restricts the session to changing the password (FR-150).
+	MustChangePassword bool
 }
 
 // Validate normalizes and checks the user's identity fields.

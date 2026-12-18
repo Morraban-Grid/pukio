@@ -20,7 +20,7 @@ func NewUserService(u UserRepository, s SessionRepository, h PasswordHasher, c C
 }
 
 func (s *UserService) Create(ctx context.Context, cmd CreateUserCommand) (domain.User, error) {
-	u := domain.User{Username: cmd.Username, DisplayName: cmd.DisplayName, Role: cmd.Role, Active: true, CreatedAt: s.clock.Now()}
+	u := domain.User{Username: cmd.Username, DisplayName: cmd.DisplayName, Role: cmd.Role, Active: true, CreatedAt: s.clock.Now(), MustChangePassword: cmd.MustChangePassword}
 	if err := u.Validate(); err != nil {
 		return domain.User{}, err
 	}
@@ -79,6 +79,7 @@ func (s *UserService) Update(ctx context.Context, actorID int64, cmd UpdateUserC
 		if u.PasswordHash, err = s.hasher.Hash(*cmd.NewPassword); err != nil {
 			return domain.User{}, err
 		}
+		u.MustChangePassword = true // an admin knows the password they set (FR-150)
 		endSessions = true
 	}
 	if err := s.users.Update(ctx, &u); err != nil {
@@ -119,7 +120,7 @@ func (s *UserService) Bootstrap(ctx context.Context, o BootstrapOptions) (Bootst
 		password = base64.RawURLEncoding.EncodeToString(raw)
 		generated = password
 	}
-	if _, err := s.Create(ctx, CreateUserCommand{Username: username, DisplayName: "Administrator", Password: password, Role: domain.RoleAdmin}); err != nil {
+	if _, err := s.Create(ctx, CreateUserCommand{Username: username, DisplayName: "Administrator", Password: password, Role: domain.RoleAdmin, MustChangePassword: true}); err != nil {
 		return BootstrapResult{}, err
 	}
 	return BootstrapResult{Created: true, Username: username, GeneratedPassword: generated}, nil

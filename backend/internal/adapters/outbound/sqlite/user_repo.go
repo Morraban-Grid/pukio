@@ -16,22 +16,22 @@ func NewUserRepository(db *sql.DB) *UserRepository { return &UserRepository{db: 
 
 var _ application.UserRepository = (*UserRepository)(nil)
 
-const userCols = "id, username, display_name, role, active, password_hash, created_at"
+const userCols = "id, username, display_name, role, active, password_hash, created_at, must_change_password"
 
 func scanUser(sc interface{ Scan(...any) error }) (domain.User, error) {
 	var u domain.User
 	var role, created string
-	var active int
-	err := sc.Scan(&u.ID, &u.Username, &u.DisplayName, &role, &active, &u.PasswordHash, &created)
-	u.Role, u.Active = domain.Role(role), active == 1
+	var active, must int
+	err := sc.Scan(&u.ID, &u.Username, &u.DisplayName, &role, &active, &u.PasswordHash, &created, &must)
+	u.Role, u.Active, u.MustChangePassword = domain.Role(role), active == 1, must == 1
 	u.CreatedAt, _ = time.Parse(time.RFC3339, created)
 	return u, err
 }
 
 func (r *UserRepository) Create(ctx context.Context, u *domain.User) error {
 	res, err := exec(ctx, r.db).ExecContext(ctx,
-		`INSERT INTO users (username, display_name, role, active, password_hash, created_at) VALUES (?,?,?,?,?,?)`,
-		u.Username, u.DisplayName, string(u.Role), boolInt(u.Active), u.PasswordHash, u.CreatedAt.Format(time.RFC3339))
+		`INSERT INTO users (username, display_name, role, active, password_hash, created_at, must_change_password) VALUES (?,?,?,?,?,?,?)`,
+		u.Username, u.DisplayName, string(u.Role), boolInt(u.Active), u.PasswordHash, u.CreatedAt.Format(time.RFC3339), boolInt(u.MustChangePassword))
 	if isUnique(err) {
 		return domain.ErrConflict
 	}
@@ -44,8 +44,8 @@ func (r *UserRepository) Create(ctx context.Context, u *domain.User) error {
 
 func (r *UserRepository) Update(ctx context.Context, u *domain.User) error {
 	res, err := exec(ctx, r.db).ExecContext(ctx,
-		`UPDATE users SET display_name=?, role=?, active=?, password_hash=? WHERE id=?`,
-		u.DisplayName, string(u.Role), boolInt(u.Active), u.PasswordHash, u.ID)
+		`UPDATE users SET display_name=?, role=?, active=?, password_hash=?, must_change_password=? WHERE id=?`,
+		u.DisplayName, string(u.Role), boolInt(u.Active), u.PasswordHash, boolInt(u.MustChangePassword), u.ID)
 	if err != nil {
 		return err
 	}
