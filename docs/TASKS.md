@@ -211,9 +211,9 @@ Status legend: `[x]` done and verified, `[ ]` pending. Each task references the 
 - [x] T-181 Backend: `compare=year` with the 29 February rule; tests (FR-140..FR-142).
 - [x] T-182 Backend: `MustChangePassword` (domain, migration 5, repository, services, DTO) (FR-150, FR-152, FR-153).
 - [x] T-183 HTTP: enforcement in the middleware, error mapping, create-user option; tests for every route (FR-151, FR-155).
-- [ ] T-184 Frontend: compare selector with the year option; forced password screen; Users form and status (FR-143, FR-154, UI-13).
-- [ ] T-185 Playwright: year comparison, forced change flow (restricted API, wrong/same password, success), screenshots.
-- [ ] T-186 README update, final audit, commit and push.
+- [x] T-184 Frontend: compare selector with the year option; forced password screen; Users form and status (FR-143, FR-154, UI-13).
+- [x] T-185 Playwright: year comparison, forced change flow (restricted API, wrong/same password, success), screenshots.
+- [x] T-186 README update, final audit, commit and push.
 
 ## Future
 - Camera-based barcode scanning, label printing, direct ESC/POS/USB printing and a scannable receipt barcode,

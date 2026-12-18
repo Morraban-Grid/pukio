@@ -1,3 +1,17 @@
+export type CompareMode = "none" | "previous" | "year";
+
+export const compareOptions: { value: CompareMode; label: string }[] = [
+  { value: "none", label: "No comparison" },
+  { value: "previous", label: "Previous period" },
+  { value: "year", label: "Same period last year" },
+];
+
+/** Reads ?compare=; anything unknown means no comparison. */
+export function compareFromParams(params: URLSearchParams): CompareMode {
+  const v = params.get("compare");
+  return v === "previous" || v === "year" ? v : "none";
+}
+
 /** How a KPI changed against the previous period. */
 export type Change =
   | { kind: "none" } // both periods are 0

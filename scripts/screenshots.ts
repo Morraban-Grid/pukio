@@ -86,6 +86,7 @@ await cashier.close();
 // ---------------------------------------------------------------- admin
 const page = await newPage();
 const shot = shotOf(page);
+const shot_of = (p: unknown, name: string) => shotOf(p)(name);
 await page.goto(base);
 await signIn(page, "admin", "admin123");
 
@@ -156,8 +157,8 @@ await waitBars(7);
 
 // Comparison with the previous period
 assert.equal(await page.getByTestId("delta").count(), 0, "no comparison by default");
-assert.equal(await page.getByLabel("Compare with previous period").isChecked(), false);
-await page.getByLabel("Compare with previous period").click(); // the URL (router transition) decides the state
+assert.equal(await page.getByLabel("Compare with").inputValue(), "none");
+await page.getByLabel("Compare with").selectOption("previous");
 await page.waitForFunction(() => document.querySelectorAll("[data-testid=delta]").length === 5);
 assert.ok(page.url().includes("compare=previous"), "the switch lives in the URL");
 assert.equal(await page.getByTestId("prev-marker").count(), 7, "one marker per day");
@@ -181,8 +182,8 @@ await page.waitForFunction(() => document.querySelectorAll("[data-testid=prev-ma
 assert.ok(page.url().includes("compare=previous"));
 await page.reload();
 await page.waitForSelector("[data-testid=delta]");
-assert.equal(await page.getByLabel("Compare with previous period").isChecked(), true);
-await page.getByLabel("Compare with previous period").click();
+assert.equal(await page.getByLabel("Compare with").inputValue(), "previous");
+await page.getByLabel("Compare with").selectOption("none");
 await page.waitForFunction(() => document.querySelectorAll("[data-testid=delta]").length === 0);
 assert.ok(!page.url().includes("compare"));
 // nothing sold in either period: no change, never NaN or Infinity
@@ -193,8 +194,27 @@ assert.doesNotMatch((await page.locator(".kpis").first().textContent()) ?? "", /
 // invalid values in the URL are ignored
 await page.goto(`${base}/?compare=bogus`);
 await waitBars(7);
-assert.equal(await page.getByLabel("Compare with previous period").isChecked(), false);
+assert.equal(await page.getByLabel("Compare with").inputValue(), "none");
 assert.equal(await page.getByTestId("delta").count(), 0);
+
+// same period last year: the same dates one year earlier (the demo data has no sales then)
+await page.goto(`${base}/?compare=year`);
+await page.waitForFunction(() => document.querySelectorAll("[data-testid=delta]").length === 5);
+assert.equal(await page.getByLabel("Compare with").inputValue(), "year");
+const yoy = await page.evaluate(async () => (await fetch("/api/reports/summary?compare=year")).json());
+const yearAgo = (iso: string) => `${Number(iso.slice(0, 4)) - 1}${iso.slice(4)}`;
+assert.equal(yoy.previous.from, yearAgo(yoy.from));
+assert.equal(yoy.previous.to, yearAgo(yoy.to));
+assert.equal(yoy.previous.salesCount, 0);
+assert.ok((await page.locator(".kpi").first().textContent())?.includes("new"), "no sales a year ago reads as new, not infinity");
+assert.ok((await page.locator(".chart-legend").textContent())?.includes("Same period last year"));
+assert.ok(page.url().includes("compare=year"));
+await page.getByRole("button", { name: "Last 30 days" }).click();
+await page.waitForFunction(() => document.querySelectorAll("[data-testid=prev-marker]").length === 30);
+assert.ok(page.url().includes("compare=year"), "presets keep the comparison");
+await shot("dashboard-compare-year");
+await page.goto(`${base}/?compare=bogus`);
+await waitBars(7);
 
 // Point of sale: build a cart, apply a discount, pay by card
 await page.getByRole("link", { name: "Point of Sale" }).click();
@@ -504,12 +524,51 @@ await page.getByRole("heading", { name: "Users" }).waitFor();
 await page.waitForSelector("table.data tbody tr");
 await shot("users");
 await page.getByRole("button", { name: "+ New user" }).click();
-await page.getByLabel("Username").fill(`temp.${Date.now() % 100000}`);
+const tempUser = `temp.${Date.now() % 100000}`;
+await page.getByLabel("Username").fill(tempUser);
 await page.getByLabel("Display name").fill("Temporary Cashier");
 await page.getByLabel(/^Password/).fill("temp-pass-1");
+assert.equal(await page.getByLabel("Require a password change at first sign-in").isChecked(), true, "on by default");
 await shot("user-form");
 await page.getByRole("button", { name: "Save" }).click();
 await page.getByText("Temporary Cashier").waitFor();
+assert.ok((await page.locator("tr", { hasText: tempUser }).textContent())?.includes("must change password"), "admins see who still has a temporary password");
+
+// First sign-in: the new user can only choose a new password
+const fresh = await newPage();
+await fresh.goto(base);
+await signIn(fresh, tempUser, "temp-pass-1");
+await fresh.getByRole("heading", { name: "Choose a new password" }).waitFor();
+assert.equal(await fresh.getByRole("link").count(), 0, "no navigation while the password is temporary");
+assert.equal(await fresh.evaluate(async () => (await fetch("/api/products")).status), 403, "the server enforces it too");
+assert.equal(await fresh.evaluate(async () => (await fetch("/api/auth/me")).status), 200);
+await fresh.getByLabel(/^Current/).fill("temp-pass-1");
+await fresh.getByLabel(/^New password/).fill("temp-pass-1");
+await fresh.getByLabel("Repeat new password").fill("temp-pass-1");
+await fresh.getByRole("button", { name: "Save and continue" }).click();
+assert.match((await fresh.getByRole("alert").textContent()) ?? "", /must be different/);
+await fresh.getByLabel(/^New password/).fill("a-better-pass-1");
+await fresh.getByLabel("Repeat new password").fill("something-else-1");
+await fresh.getByRole("button", { name: "Save and continue" }).click();
+assert.match((await fresh.getByRole("alert").textContent()) ?? "", /do not match/);
+await fresh.getByLabel(/^Current/).fill("wrong-temp-pass");
+await fresh.getByLabel("Repeat new password").fill("a-better-pass-1");
+await fresh.getByRole("button", { name: "Save and continue" }).click();
+await fresh.getByText("current password is incorrect").waitFor();
+await shot_of(fresh, "force-password");
+await fresh.getByLabel(/^Current/).fill("temp-pass-1");
+await fresh.getByRole("button", { name: "Save and continue" }).click();
+await fresh.waitForSelector(".tile"); // a cashier lands on the point of sale
+assert.equal(await fresh.evaluate(async () => (await fetch("/api/products")).status), 200, "the restriction is lifted");
+await fresh.getByRole("button", { name: "Log out" }).click();
+await fresh.getByRole("button", { name: "Sign in" }).waitFor();
+await signIn(fresh, tempUser, "a-better-pass-1");
+await fresh.waitForSelector(".tile");
+await fresh.close();
+await page.reload();
+await page.getByRole("heading", { name: "Users" }).waitFor();
+await page.waitForSelector("table.data tbody tr");
+assert.ok(!(await page.locator("tr", { hasText: tempUser }).textContent())?.includes("must change password"), "the mark disappears once they changed it");
 // an admin cannot demote themselves
 await page.locator("tr", { hasText: "(you)" }).getByRole("button", { name: "Edit" }).click();
 assert.ok(await page.getByLabel("Role").isDisabled());

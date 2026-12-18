@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alignByPosition, changeOf, describeChange } from "./compare";
+import { alignByPosition, changeOf, compareFromParams, describeChange } from "./compare";
 
 describe("changeOf", () => {
   it("computes the percentage, rounded to one decimal", () => {
@@ -56,5 +56,14 @@ describe("alignByPosition", () => {
     ]);
     expect(alignByPosition([1], [10, 20])).toEqual([{ current: 1, previous: 10 }]);
     expect(alignByPosition([], [])).toEqual([]);
+  });
+});
+
+describe("compareFromParams", () => {
+  it("accepts only the known modes", () => {
+    const mode = (q: string) => compareFromParams(new URLSearchParams(q));
+    expect(mode("compare=previous")).toBe("previous");
+    expect(mode("compare=year")).toBe("year");
+    for (const q of ["", "compare=", "compare=bogus", "compare=PREVIOUS", "compare=none", "compare=year,previous"]) expect(mode(q)).toBe("none");
   });
 });

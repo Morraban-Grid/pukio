@@ -3,6 +3,7 @@ import { NavLink, Navigate, Route, Routes } from "react-router-dom";
 import type { Role } from "./api/types";
 import { useAuth } from "./auth/AuthContext";
 import ChangePassword from "./components/ChangePassword";
+import ForcedPasswordChange from "./components/ForcedPasswordChange";
 import PrintHost from "./components/PrintHost";
 import Dashboard from "./pages/Dashboard";
 import Login from "./pages/Login";
@@ -34,6 +35,7 @@ export default function App() {
 
   if (loading) return <p className="muted center-text">Loading…</p>;
   if (!user) return <Login />;
+  if (user.mustChangePassword) return <ForcedPasswordChange />;
 
   const isAdmin = user.role === "admin";
   const home = isAdmin ? "/" : "/pos";

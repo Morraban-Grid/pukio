@@ -31,10 +31,15 @@ Searchable product grid, cart, order discount, payment method and live totals wi
 ![Point of Sale](docs/screenshots/pos.png)
 
 ### Comparison with the previous period
-Switch on **Compare with previous period** to see every KPI against the period of the same length right before it,
+Choose **Previous period** in **Compare with** to see every KPI against the period of the same length right before it,
 with the change, the previous value and the previous period drawn on the chart.
 
 ![Dashboard compared with the previous period](docs/screenshots/dashboard-compare.png)
+
+### First sign-in
+Accounts created with a temporary password must choose their own before doing anything else.
+
+<img src="docs/screenshots/force-password.png" alt="Forced password change" width="520">
 
 ### Receipt printing
 Print any receipt or refund slip from the receipt dialog on 58 mm or 80 mm thermal paper or A4. The paper size and
@@ -98,15 +103,27 @@ Catalog management with search, stock levels and per-product tax rates (read-onl
 - Dashboard with revenue, average ticket, tax collected, refunds, top products and low stock
 - **CSV export** of products, sale lines and refunds with a date-range filter (opens correctly in Excel and Sheets)
 
+## Mandatory password change
+
+A user has to choose a new password at the first sign-in when: the initial admin was created from the environment or
+with a generated password; an admin created the account (the *Require a password change at first sign-in* box is on by
+default); or an admin set a new password for them. Until then the session can only read `GET /api/auth/me`, change the
+password and sign out; every other API call answers `403 you must change your password first`, so it is enforced by
+the server, not only by the screen. The new password must differ from the temporary one. Demo users (`PUKIO_SEED=true`)
+and accounts that existed before this feature are not affected. Admins see *must change password* in the Users list.
+
 ## Comparing periods
 
-On the dashboard, **Compare with previous period** (off by default, kept in the URL as `compare=previous`) adds to each
+On the dashboard, **Compare with** (off by default, kept in the URL as `compare=previous` or `compare=year`) adds to each
 KPI an arrow, the percentage change and the previous value. For `Mar 8 - Mar 14` the previous period is
 `Mar 1 - Mar 7`. More revenue, sales, ticket or tax is green; more refunds is red; both come with an arrow and a sign,
 so colour is never the only signal. When the previous value is 0 it says *new* (or *no change* if both are 0) instead
 of an infinite percentage. The chart marks the previous period with a dark line per bar, matched by position.
 
-`GET /api/reports/summary?compare=previous` returns the extra `previous` object (KPIs and daily series).
+The **Compare with** selector also offers **Same period last year**: the same calendar dates one year earlier
+(`2024-02-29` becomes `2023-02-28`). A year without sales reads as *new* instead of an infinite percentage.
+
+`GET /api/reports/summary?compare=previous` or `compare=year` returns the extra `previous` object (KPIs and daily series).
 
 ## Printing receipts
 

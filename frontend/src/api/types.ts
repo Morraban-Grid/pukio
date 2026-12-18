@@ -23,6 +23,8 @@ export interface User {
   displayName: string;
   role: Role;
   active: boolean;
+  /** The session is restricted to changing the password until it is done. */
+  mustChangePassword: boolean;
 }
 
 export type SaleStatus = "completed" | "partially_refunded" | "refunded";

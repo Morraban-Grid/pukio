@@ -28,7 +28,7 @@ export default function Users() {
                 <td className="mono">{u.username}{u.id === me?.id && <span className="muted small"> (you)</span>}</td>
                 <td>{u.displayName}</td>
                 <td><span className={`role-badge role-${u.role}`}>{u.role}</span></td>
-                <td><span className={`chip ${u.active ? "status-completed" : "status-refunded"}`}>{u.active ? "active" : "inactive"}</span></td>
+                <td><span className={`chip ${u.active ? "status-completed" : "status-refunded"}`}>{u.active ? "active" : "inactive"}</span>{u.mustChangePassword && <span className="chip warn pending-pw"> must change password</span>}</td>
                 <td className="actions"><button className="btn small" onClick={() => setEditing(u)}>Edit</button></td>
               </tr>
             ))}
@@ -53,6 +53,7 @@ function UserForm({ user, isSelf, onClose, onSaved }: { user: User | null; isSel
   const [role, setRole] = useState<Role>(user?.role ?? "cashier");
   const [active, setActive] = useState(user?.active ?? true);
   const [password, setPassword] = useState("");
+  const [mustChange, setMustChange] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   async function submit(e: FormEvent) {
@@ -61,7 +62,7 @@ function UserForm({ user, isSelf, onClose, onSaved }: { user: User | null; isSel
       if (user) {
         await api.updateUser(user.id, { displayName, role, active, ...(password ? { newPassword: password } : {}) });
       } else {
-        await api.createUser({ username, displayName, password, role });
+        await api.createUser({ username, displayName, password, role, mustChangePassword: mustChange });
       }
       onSaved();
     } catch (err) {
@@ -95,6 +96,12 @@ function UserForm({ user, isSelf, onClose, onSaved }: { user: User | null; isSel
         <label className="field">{user ? "Reset password (leave empty to keep it)" : "Password (min. 8 characters)"}
           <input className="input" type="password" autoComplete="new-password" required={!user} minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
         </label>
+        {!user && (
+          <label className="check">
+            <input type="checkbox" checked={mustChange} onChange={(e) => setMustChange(e.target.checked)} /> Require a password change at first sign-in
+          </label>
+        )}
+        {user && password && <p className="muted small">The user will have to choose a new password at the next sign-in.</p>}
         {isSelf && <p className="muted small">You cannot change your own role or deactivate yourself.</p>}
         {error && <p className="error" role="alert">{error}</p>}
         <div className="modal-actions">

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import { useAsync } from "../components/useAsync";
-import { alignByPosition, describeChange } from "../domain/compare";
+import { alignByPosition, compareFromParams, compareOptions, describeChange, type CompareMode } from "../domain/compare";
 import {
   bucketSeries, matchPreset, parseISODate, presetRange, presets, rangeFromParams, validateRange, type PresetId,
 } from "../domain/dateRange";
@@ -17,7 +17,7 @@ export default function Dashboard() {
   const range = rangeFromParams(params, now);
   const selected = matchPreset(range, now);
 
-  const compare = params.get("compare") === "previous"; // anything else is ignored
+  const compare = compareFromParams(params); // anything unknown is ignored
   const { data: r, error, loading } = useAsync(() => api.report(range.from, range.to, compare), [range.from, range.to, compare]);
 
   // Custom range inputs follow the active range (presets, back button, links).
@@ -27,8 +27,8 @@ export default function Dashboard() {
 
   const [exportMsg, setExportMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const choose = (from: string, to: string) => setParams(compare ? { from, to, compare: "previous" } : { from, to });
-  const toggleCompare = (on: boolean) => setParams(on ? { from: range.from, to: range.to, compare: "previous" } : { from: range.from, to: range.to });
+  const choose = (from: string, to: string) => setParams(compare !== "none" ? { from, to, compare } : { from, to });
+  const changeCompare = (mode: CompareMode) => setParams(mode !== "none" ? { from: range.from, to: range.to, compare: mode } : { from: range.from, to: range.to });
   const pickPreset = (id: PresetId) => { const x = presetRange(id, now); choose(x.from, x.to); };
   const apply = () => {
     const err = validateRange(draft);
@@ -52,7 +52,7 @@ export default function Dashboard() {
         <span className="muted" data-testid="range-label">
           {range.from === range.to ? longDate(range.from) : `${longDate(range.from)} – ${longDate(range.to)}`}
           {r && ` · ${r.days} day${r.days === 1 ? "" : "s"}`}
-          {compare && r?.previous && <> · vs {longDate(r.previous.from)} – {longDate(r.previous.to)}</>}
+          {compare !== "none" && r?.previous && <> · vs {longDate(r.previous.from)} – {longDate(r.previous.to)}</>}
         </span>
       </header>
       <section className="card range-bar" aria-label="Date range">
@@ -63,9 +63,10 @@ export default function Dashboard() {
             </button>
           ))}
         </div>
-        <label className="check compare-switch">
-          <input type="checkbox" checked={compare} onChange={(e) => toggleCompare(e.target.checked)} />
-          Compare with previous period
+        <label className="compare-switch">Compare with
+          <select className="input" value={compare} onChange={(e) => changeCompare(e.target.value as CompareMode)}>
+            {compareOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
         </label>
         <div className="range-custom">
           <label className="inline-field">From
@@ -88,7 +89,8 @@ export default function Dashboard() {
   const { granularity, buckets } = bucketSeries(r.daily);
   const max = Math.max(1, ...buckets.map((b) => b.revenue));
   const days = `${r.days} day${r.days === 1 ? "" : "s"}`;
-  const prev = compare ? r.previous : null;
+  const prev = compare !== "none" ? r.previous : null;
+  const prevName = compare === "year" ? "Same period last year" : "Previous period";
   const kpis = [
     { label: `Net revenue (${days})`, value: formatMoney(r.revenue), cur: r.revenue, was: prev?.revenue, better: true, fmt: formatMoney },
     { label: "Sales", value: String(r.salesCount), cur: r.salesCount, was: prev?.salesCount, better: true, fmt: String },
@@ -138,7 +140,7 @@ export default function Dashboard() {
               </div>
             ))}
           </div>
-          {prev && <p className="chart-legend"><span><i />Previous period ({longDate(prev.from)} – {longDate(prev.to)})</span></p>}
+          {prev && <p className="chart-legend"><span><i />{prevName} ({longDate(prev.from)} – {longDate(prev.to)})</span></p>}
         </div>
         <div className="card">
           <h2>Top products</h2>
