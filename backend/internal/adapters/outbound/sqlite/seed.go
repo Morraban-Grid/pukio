@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"time"
+
+	"github.com/Morraban-Grid/pukio/backend/internal/domain"
 )
 
 type seedProduct struct {
@@ -37,10 +39,10 @@ func SeedDemo(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	now := time.Now().Format(time.RFC3339)
-	for _, p := range demoProducts {
+	for i, p := range demoProducts {
 		if _, err := db.ExecContext(ctx,
-			`INSERT INTO products (sku,name,category,price,tax_rate_bp,stock,active,created_at) VALUES (?,?,?,?,?,?,1,?)`,
-			p.sku, p.name, p.category, p.price, p.taxBP, p.stock, now); err != nil {
+			`INSERT INTO products (sku,barcode,name,category,price,tax_rate_bp,stock,active,created_at) VALUES (?,?,?,?,?,?,?,1,?)`,
+			p.sku, domain.InternalEAN13(int64(i+1)), p.name, p.category, p.price, p.taxBP, p.stock, now); err != nil {
 			return err
 		}
 	}

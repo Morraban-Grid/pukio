@@ -332,7 +332,7 @@ func TestCSVExport(t *testing.T) {
 	}
 
 	// data, including a formula-injection attempt and special characters
-	_, p, _ := admin.do("POST", "/api/products", `{"sku":"csv-1","name":"=HYPERLINK(\"http://evil\")","category":"Salt, fine","price":1062,"taxRateBp":1800,"stock":9}`)
+	_, p, _ := admin.do("POST", "/api/products", `{"sku":"csv-1","barcode":"2000000000015","name":"=HYPERLINK(\"http://evil\")","category":"Salt, fine","price":1062,"taxRateBp":1800,"stock":9}`)
 	pid := id(p, "id")
 	_, sale, _ := admin.do("POST", "/api/sales", `{"items":[{"productId":`+pid+`,"quantity":2}],"payment":"card","discountBp":1000}`)
 	sid, item := id(sale, "id"), id(sale["items"].([]any)[0].(map[string]any), "id")
@@ -355,11 +355,11 @@ func TestCSVExport(t *testing.T) {
 	if !strings.Contains(body, "\r\n") || strings.Contains(strings.ReplaceAll(body, "\r\n", ""), "\n") {
 		t.Fatal("CRLF line endings expected")
 	}
-	if !strings.HasPrefix(body, "\xEF\xBB\xBFsku,name,category,price,tax_rate_percent,stock,active,created_at\r\n") {
+	if !strings.HasPrefix(body, "\xEF\xBB\xBFsku,barcode,name,category,price,tax_rate_percent,stock,active,created_at\r\n") {
 		t.Fatalf("header row: %q", body)
 	}
 	// formula neutralized and escaped; comma cell quoted; money and rate formatted; stock 9 - 2 sold + 1 refunded = 8
-	if !strings.Contains(body, `CSV-1,"'=HYPERLINK(""http://evil"")","Salt, fine",10.62,18.00,8,true,`) {
+	if !strings.Contains(body, `CSV-1,2000000000015,"'=HYPERLINK(""http://evil"")","Salt, fine",10.62,18.00,8,true,`) {
 		t.Fatalf("product row: %q", body)
 	}
 
@@ -433,5 +433,52 @@ func TestReportRangeParameters(t *testing.T) {
 		if code != 400 || body["error"] == nil {
 			t.Errorf("%s = %d %v, want 400 with a message", bad, code, body)
 		}
+	}
+}
+
+func TestBarcodeAPI(t *testing.T) {
+	h := newAPI(t)
+	admin, cashier := login(t, h, "admin", "admin123"), login(t, h, "cashier", "cashier123")
+	anon := &client{t: t, h: h}
+
+	code, p, _ := admin.do("POST", "/api/products", `{"sku":"bc-1","barcode":" 036000291452 ","name":"Scanned","price":500,"taxRateBp":0,"stock":4}`)
+	if code != 201 || p["barcode"] != "036000291452" {
+		t.Fatalf("create: %d %v", code, p)
+	}
+	if code = admin.code("POST", "/api/products", `{"sku":"bc-2","barcode":"0036000291452","name":"Same GTIN","price":1,"stock":1}`); code != 409 {
+		t.Fatalf("equivalent GTIN must conflict: %d", code)
+	}
+	code, body, _ := admin.do("POST", "/api/products", `{"sku":"bc-3","barcode":"5901234123458","name":"Typo","price":1,"stock":1}`)
+	if code != 400 || body["error"] != "invalid barcode check digit" {
+		t.Fatalf("check digit: %d %v", code, body)
+	}
+
+	// any signed-in user can look a product up; anonymous cannot
+	if code = anon.code("GET", "/api/products/by-barcode/036000291452", ""); code != 401 {
+		t.Fatalf("anonymous: %d", code)
+	}
+	for _, c := range []string{"036000291452", "0036000291452", "036000291452%20"} {
+		code, got, _ := cashier.do("GET", "/api/products/by-barcode/"+c, "")
+		if code != 200 || got["sku"] != "BC-1" {
+			t.Errorf("lookup %q: %d %v", c, code, got)
+		}
+	}
+	for _, c := range []string{"9999999999999", "x", "0000"} {
+		if code = cashier.code("GET", "/api/products/by-barcode/"+c, ""); code != 404 {
+			t.Errorf("lookup %q = %d, want 404", c, code)
+		}
+	}
+	// the route does not shadow ids
+	if code, got, _ := cashier.do("GET", "/api/products/"+id(p, "id"), ""); code != 200 || got["barcode"] != "036000291452" {
+		t.Fatalf("by id: %d", code)
+	}
+	// search by barcode
+	if code := cashier.code("GET", "/api/products?search=0291", ""); code != 200 {
+		t.Fatal("search")
+	}
+	// deactivated products are no longer found
+	admin.code("DELETE", "/api/products/"+id(p, "id"), "")
+	if code = cashier.code("GET", "/api/products/by-barcode/036000291452", ""); code != 404 {
+		t.Fatalf("inactive: %d", code)
 	}
 }

@@ -9,6 +9,7 @@ import (
 type Product struct {
 	ID        int64
 	SKU       string
+	Barcode   string // optional; normalized by Validate
 	Name      string
 	Category  string
 	Price     Money
@@ -23,6 +24,12 @@ func (p *Product) Validate() error {
 	p.SKU = strings.ToUpper(strings.TrimSpace(p.SKU))
 	p.Name = strings.TrimSpace(p.Name)
 	p.Category = strings.TrimSpace(p.Category)
+	p.Barcode = NormalizeBarcode(p.Barcode)
+	if p.Barcode != "" {
+		if err := ValidateBarcode(p.Barcode); err != nil {
+			return err
+		}
+	}
 	switch {
 	case p.SKU == "":
 		return invalid("sku is required")

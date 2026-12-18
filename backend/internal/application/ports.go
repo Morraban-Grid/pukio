@@ -17,6 +17,8 @@ type ProductUseCases interface {
 	Get(ctx context.Context, id int64) (domain.Product, error)
 	List(ctx context.Context, f ProductFilter) ([]domain.Product, error)
 	Deactivate(ctx context.Context, id int64) error
+	// GetByBarcode finds an active product by barcode (equivalent GTIN forms match).
+	GetByBarcode(ctx context.Context, code string) (domain.Product, error)
 }
 
 type CheckoutItem struct {
@@ -124,6 +126,7 @@ type ProductRepository interface {
 	Update(ctx context.Context, p *domain.Product) error
 	GetByID(ctx context.Context, id int64) (domain.Product, error)
 	List(ctx context.Context, f ProductFilter) ([]domain.Product, error)
+	GetByBarcodes(ctx context.Context, codes []string) (domain.Product, error)
 }
 
 type SaleRepository interface {

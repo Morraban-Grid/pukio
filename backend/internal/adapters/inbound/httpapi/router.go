@@ -61,6 +61,7 @@ func (s *Server) Handler() http.Handler {
 
 	mux.Handle("GET /api/products", anyUser(s.listProducts))
 	mux.Handle("GET /api/products/{id}", anyUser(s.getProduct))
+	mux.Handle("GET /api/products/by-barcode/{code}", anyUser(s.getProductByBarcode))
 	mux.Handle("POST /api/products", adminOnly(s.createProduct))
 	mux.Handle("PUT /api/products/{id}", adminOnly(s.updateProduct))
 	mux.Handle("DELETE /api/products/{id}", adminOnly(s.deleteProduct))
@@ -249,6 +250,11 @@ func (s *Server) getProduct(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, err := s.Products.Get(r.Context(), id)
+	respond(w, toProductDTO(p), err, http.StatusOK)
+}
+
+func (s *Server) getProductByBarcode(w http.ResponseWriter, r *http.Request) {
+	p, err := s.Products.GetByBarcode(r.Context(), r.PathValue("code"))
 	respond(w, toProductDTO(p), err, http.StatusOK)
 }
 

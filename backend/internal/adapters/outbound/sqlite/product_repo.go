@@ -17,13 +17,13 @@ func NewProductRepository(db *sql.DB) *ProductRepository { return &ProductReposi
 
 var _ application.ProductRepository = (*ProductRepository)(nil)
 
-const productCols = "id, sku, name, category, price, tax_rate_bp, stock, active, created_at"
+const productCols = "id, sku, barcode, name, category, price, tax_rate_bp, stock, active, created_at"
 
 func scanProduct(sc interface{ Scan(...any) error }) (domain.Product, error) {
 	var p domain.Product
 	var created string
 	var active int
-	err := sc.Scan(&p.ID, &p.SKU, &p.Name, &p.Category, &p.Price, &p.TaxRateBP, &p.Stock, &active, &created)
+	err := sc.Scan(&p.ID, &p.SKU, &p.Barcode, &p.Name, &p.Category, &p.Price, &p.TaxRateBP, &p.Stock, &active, &created)
 	p.Active = active == 1
 	p.CreatedAt, _ = time.Parse(time.RFC3339, created)
 	return p, err
@@ -35,9 +35,9 @@ func isUnique(err error) bool {
 
 func (r *ProductRepository) Create(ctx context.Context, p *domain.Product) error {
 	res, err := exec(ctx, r.db).ExecContext(ctx,
-		`INSERT INTO products (sku, name, category, price, tax_rate_bp, stock, active, created_at)
-		 VALUES (?,?,?,?,?,?,?,?)`,
-		p.SKU, p.Name, p.Category, p.Price, p.TaxRateBP, p.Stock, boolInt(p.Active), p.CreatedAt.Format(time.RFC3339))
+		`INSERT INTO products (sku, barcode, name, category, price, tax_rate_bp, stock, active, created_at)
+		 VALUES (?,?,?,?,?,?,?,?,?)`,
+		p.SKU, p.Barcode, p.Name, p.Category, p.Price, p.TaxRateBP, p.Stock, boolInt(p.Active), p.CreatedAt.Format(time.RFC3339))
 	if isUnique(err) {
 		return domain.ErrConflict
 	}
@@ -50,8 +50,8 @@ func (r *ProductRepository) Create(ctx context.Context, p *domain.Product) error
 
 func (r *ProductRepository) Update(ctx context.Context, p *domain.Product) error {
 	res, err := exec(ctx, r.db).ExecContext(ctx,
-		`UPDATE products SET sku=?, name=?, category=?, price=?, tax_rate_bp=?, stock=?, active=? WHERE id=?`,
-		p.SKU, p.Name, p.Category, p.Price, p.TaxRateBP, p.Stock, boolInt(p.Active), p.ID)
+		`UPDATE products SET sku=?, barcode=?, name=?, category=?, price=?, tax_rate_bp=?, stock=?, active=? WHERE id=?`,
+		p.SKU, p.Barcode, p.Name, p.Category, p.Price, p.TaxRateBP, p.Stock, boolInt(p.Active), p.ID)
 	if isUnique(err) {
 		return domain.ErrConflict
 	}
@@ -72,6 +72,25 @@ func (r *ProductRepository) GetByID(ctx context.Context, id int64) (domain.Produ
 	return p, err
 }
 
+// GetByBarcodes returns the product whose barcode is any of the given
+// equivalent forms (active products first).
+func (r *ProductRepository) GetByBarcodes(ctx context.Context, codes []string) (domain.Product, error) {
+	if len(codes) == 0 {
+		return domain.Product{}, domain.ErrNotFound
+	}
+	marks := strings.TrimSuffix(strings.Repeat("?,", len(codes)), ",")
+	args := make([]any, len(codes))
+	for i, c := range codes {
+		args[i] = c
+	}
+	p, err := scanProduct(exec(ctx, r.db).QueryRowContext(ctx,
+		"SELECT "+productCols+" FROM products WHERE barcode <> '' AND barcode IN ("+marks+") ORDER BY active DESC, id LIMIT 1", args...))
+	if errors.Is(err, sql.ErrNoRows) {
+		return p, domain.ErrNotFound
+	}
+	return p, err
+}
+
 func (r *ProductRepository) List(ctx context.Context, f application.ProductFilter) ([]domain.Product, error) {
 	q := "SELECT " + productCols + " FROM products WHERE 1=1"
 	var args []any
@@ -83,9 +102,9 @@ func (r *ProductRepository) List(ctx context.Context, f application.ProductFilte
 		args = append(args, f.Category)
 	}
 	if s := strings.TrimSpace(f.Search); s != "" {
-		q += " AND (name LIKE ? OR sku LIKE ?)"
+		q += " AND (name LIKE ? OR sku LIKE ? OR barcode LIKE ?)"
 		like := "%" + s + "%"
-		args = append(args, like, like)
+		args = append(args, like, like, like)
 	}
 	q += " ORDER BY name COLLATE NOCASE"
 	rows, err := exec(ctx, r.db).QueryContext(ctx, q, args...)

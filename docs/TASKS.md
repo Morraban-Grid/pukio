@@ -151,15 +151,15 @@ Status legend: `[x]` done and verified, `[ ]` pending. Each task references the 
 - [x] T-130 Specify FR-90..FR-99 and UI-10 in `SPEC.md`; update `ARCHITECTURE.md`.
 
 ### 9.1 Backend
-- [ ] T-131 Domain: barcode normalization, validation, GTIN check digit, equivalent forms (FR-90, FR-91).
-- [ ] T-132 Migration 3 (column and partial unique index) and repository: store, search, lookup by variants (FR-91..FR-93).
-- [ ] T-133 Application: uniqueness across variants, `GetByBarcode` active-only (FR-91, FR-92).
-- [ ] T-134 HTTP: `barcode` field, `by-barcode` route (FR-92).
-- [ ] T-135 Seed barcodes and CSV `barcode` column (FR-99).
+- [x] T-131 Domain: barcode normalization, validation, GTIN check digit, equivalent forms (FR-90, FR-91).
+- [x] T-132 Migration 3 (column and partial unique index) and repository: store, search, lookup by variants (FR-91..FR-93).
+- [x] T-133 Application: uniqueness across variants, `GetByBarcode` active-only (FR-91, FR-92).
+- [x] T-134 HTTP: `barcode` field, `by-barcode` route (FR-92).
+- [x] T-135 Seed barcodes and CSV `barcode` column (FR-99).
 
 ### 9.2 Backend tests
-- [ ] T-136 Domain tests: check digits, formats, variants.
-- [ ] T-137 Repository, service and API tests: conflict, variants, inactive, search, export.
+- [x] T-136 Domain tests: check digits, formats, variants.
+- [x] T-137 Repository, service and API tests: conflict, variants, inactive, search, export.
 
 ### 9.3 Frontend
 - [ ] T-138 Pure logic: barcode helpers, generator, `ScanBuffer`, cart scan rules (+ unit tests) (FR-95, FR-97, FR-98).

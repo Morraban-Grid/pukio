@@ -97,6 +97,9 @@ CREATE TABLE refund_items (
 	tax          INTEGER NOT NULL
 );
 CREATE INDEX idx_refund_items_refund ON refund_items(refund_id);
+`, `
+ALTER TABLE products ADD COLUMN barcode TEXT NOT NULL DEFAULT '';
+CREATE UNIQUE INDEX idx_products_barcode ON products(barcode) WHERE barcode <> '';
 `}
 
 // Open opens (and migrates) the database at dsn, e.g. "file:pukio.db" or ":memory:".

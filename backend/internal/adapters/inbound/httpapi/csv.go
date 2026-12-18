@@ -74,11 +74,11 @@ func (s *Server) exportProducts(w http.ResponseWriter, r *http.Request) {
 	}
 	rows := make([][]string, 0, len(list))
 	for _, p := range list {
-		rows = append(rows, []string{textCSV(p.SKU), textCSV(p.Name), textCSV(p.Category), moneyCSV(p.Price),
+		rows = append(rows, []string{textCSV(p.SKU), textCSV(p.Barcode), textCSV(p.Name), textCSV(p.Category), moneyCSV(p.Price),
 			rateCSV(p.TaxRateBP), strconv.Itoa(p.Stock), strconv.FormatBool(p.Active), timeCSV(p.CreatedAt)})
 	}
 	writeCSV(w, "pukio-products.csv",
-		[]string{"sku", "name", "category", "price", "tax_rate_percent", "stock", "active", "created_at"}, rows)
+		[]string{"sku", "barcode", "name", "category", "price", "tax_rate_percent", "stock", "active", "created_at"}, rows)
 }
 
 func (s *Server) exportSales(w http.ResponseWriter, r *http.Request) {

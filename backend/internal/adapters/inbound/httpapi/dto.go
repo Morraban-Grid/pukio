@@ -10,6 +10,7 @@ import (
 type productDTO struct {
 	ID        int64     `json:"id"`
 	SKU       string    `json:"sku"`
+	Barcode   string    `json:"barcode"`
 	Name      string    `json:"name"`
 	Category  string    `json:"category"`
 	Price     int64     `json:"price"`
@@ -20,12 +21,12 @@ type productDTO struct {
 }
 
 func (d productDTO) toDomain() domain.Product {
-	return domain.Product{ID: d.ID, SKU: d.SKU, Name: d.Name, Category: d.Category,
+	return domain.Product{ID: d.ID, SKU: d.SKU, Barcode: d.Barcode, Name: d.Name, Category: d.Category,
 		Price: domain.Money(d.Price), TaxRateBP: d.TaxRateBP, Stock: d.Stock, Active: true}
 }
 
 func toProductDTO(p domain.Product) productDTO {
-	return productDTO{p.ID, p.SKU, p.Name, p.Category, int64(p.Price), p.TaxRateBP, p.Stock, p.Active, p.CreatedAt}
+	return productDTO{p.ID, p.SKU, p.Barcode, p.Name, p.Category, int64(p.Price), p.TaxRateBP, p.Stock, p.Active, p.CreatedAt}
 }
 
 func toProductDTOs(ps []domain.Product) []productDTO {

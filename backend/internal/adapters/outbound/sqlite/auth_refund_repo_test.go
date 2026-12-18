@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Morraban-Grid/pukio/backend/internal/adapters/outbound/sqlite"
+	"github.com/Morraban-Grid/pukio/backend/internal/application"
 	"github.com/Morraban-Grid/pukio/backend/internal/domain"
 )
 
@@ -21,7 +22,7 @@ func TestMigrationsAreVersionedAndIdempotent(t *testing.T) {
 		}
 		var v int
 		_ = db.QueryRow("PRAGMA user_version").Scan(&v)
-		if v != 2 {
+		if v != 3 {
 			t.Fatalf("user_version = %d", v)
 		}
 		db.Close()
@@ -57,6 +58,10 @@ func TestUpgradeFromVersion1KeepsData(t *testing.T) {
 	sale, err := sqlite.NewSaleRepository(db).GetByID(context.Background(), 1)
 	if err != nil || sale.Number != "S-OLD" || sale.CashierName != "" {
 		t.Fatalf("old sale must survive: %+v %v", sale, err)
+	}
+	old, err := sqlite.NewProductRepository(db).GetByID(context.Background(), 1)
+	if err != nil || old.SKU != "OLD" || old.Barcode != "" || old.Stock != 3 {
+		t.Fatalf("old product must survive with an empty barcode: %+v %v", old, err)
 	}
 }
 
@@ -377,5 +382,53 @@ func TestReportRangeIsConsistent(t *testing.T) {
 	w := check("window before the refund", 10, 5, 6, 3)
 	if w.Refunded != 0 || w.Revenue != 3*2360 {
 		t.Fatalf("window: %+v", w)
+	}
+}
+
+func TestBarcodeStorageSearchAndLookup(t *testing.T) {
+	ctx := context.Background()
+	db, err := sqlite.Open("file:barcode_test?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	pr := sqlite.NewProductRepository(db)
+	now := time.Now()
+	mk := func(sku, name, barcode string, active bool) *domain.Product {
+		return &domain.Product{SKU: sku, Name: name, Barcode: barcode, Category: "G", Price: 100, Stock: 1, Active: active, CreatedAt: now}
+	}
+	a, b, none1, none2 := mk("A", "Apple", "5901234123457", true), mk("B", "Bread", "036000291452", true), mk("N1", "No code 1", "", true), mk("N2", "No code 2", "", true)
+	for _, p := range []*domain.Product{a, b, none1, none2} {
+		if err := pr.Create(ctx, p); err != nil {
+			t.Fatalf("%s: %v", p.SKU, err)
+		}
+	}
+	// two products without barcode are fine; the same barcode is not
+	if err := pr.Create(ctx, mk("DUP", "Dup", "5901234123457", true)); !errors.Is(err, domain.ErrConflict) {
+		t.Fatalf("duplicate barcode: %v", err)
+	}
+	got, err := pr.GetByBarcodes(ctx, domain.BarcodeVariants("0036000291452"))
+	if err != nil || got.SKU != "B" || got.Barcode != "036000291452" {
+		t.Fatalf("variant lookup: %+v %v", got, err)
+	}
+	if _, err := pr.GetByBarcodes(ctx, []string{"NOPE-1234"}); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatal("unknown")
+	}
+	if _, err := pr.GetByBarcodes(ctx, []string{""}); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatal("the empty barcode must never match the products without one")
+	}
+	if _, err := pr.GetByBarcodes(ctx, nil); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatal("no candidates")
+	}
+	if l, _ := pr.List(ctx, application.ProductFilter{Search: "590123"}); len(l) != 1 || l[0].SKU != "A" {
+		t.Fatalf("search by barcode: %+v", l)
+	}
+	// updating keeps the barcode; clearing it frees the code
+	a.Barcode = ""
+	if err := pr.Update(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	if err := pr.Create(ctx, mk("REUSE", "Reuse", "5901234123457", true)); err != nil {
+		t.Fatalf("a cleared barcode can be reused: %v", err)
 	}
 }

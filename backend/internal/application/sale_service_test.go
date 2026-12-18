@@ -25,6 +25,16 @@ func (r *memProducts) GetByID(_ context.Context, id int64) (domain.Product, erro
 	}
 	return p, nil
 }
+func (r *memProducts) GetByBarcodes(_ context.Context, codes []string) (domain.Product, error) {
+	for _, p := range r.m {
+		for _, c := range codes {
+			if p.Barcode != "" && p.Barcode == c {
+				return p, nil
+			}
+		}
+	}
+	return domain.Product{}, domain.ErrNotFound
+}
 func (r *memProducts) List(context.Context, application.ProductFilter) ([]domain.Product, error) {
 	return nil, nil
 }

@@ -205,5 +205,5 @@ exported as `10.62`; a rate of `1800` as `18.00`.
 - `5901234123457` is a valid EAN-13 (check digit 7); `5901234123458` is rejected.
 - UPC-A `036000291452` and EAN-13 `0036000291452` are the same GTIN: scanning either finds a
   product saved with either.
-- Internal codes: `200000000001` + check digit => `2000000000017`; generated codes always start with `200`.
+- Internal codes: `200000000001` + check digit 5 => `2000000000015`; generated codes always start with `200`.
 - A fast `5901234123457` + Enter is a scan; the same digits typed with 300 ms between keys are not.
