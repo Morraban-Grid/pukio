@@ -20,7 +20,9 @@ history and receipts, dashboard reports, single-currency (USD display) single-st
 
 **Added in v1.4:** barcodes on products and barcode-scanner support in the point of sale.
 
-**Out of scope:** multi-store, receipt/label printers, camera-based scanning, offline mode,
+**Added in v1.5:** store settings and receipt printing (thermal 58/80 mm or A4) from the browser.
+
+**Out of scope:** multi-store, label printing, direct ESC/POS or USB printer drivers (printing goes through the browser's print dialog), camera-based scanning, offline mode,
 multi-currency, payment gateway integration, password recovery by email, two-factor auth.
 
 ## 2. Functional requirements
@@ -115,6 +117,20 @@ multi-currency, payment gateway integration, password recovery by email, two-fac
 | FR-98 | Product form | The form has a *Barcode* field and a *Generate* button that fills a valid internal EAN-13 (prefix `200`, the range reserved for in-store use). |
 | FR-99 | Export and demo data | The products CSV includes a `barcode` column right after `sku`. Demo data has a barcode for every product so scanning can be tried right away. |
 
+### Store settings and receipt printing (v1.5)
+| ID | Requirement | Acceptance criteria |
+|---|---|---|
+| FR-110 | Store settings | `GET /api/settings` (any signed-in user) and `PUT /api/settings` (admin) manage: `name` (required, max 60), `address` (max 200, line breaks allowed), `phone` (max 30), `taxId` (max 30), `footer` (max 120). Values are trimmed and line endings normalized to `\n`. Violations -> 400. Before anything is saved, the defaults are name `My Store` and empty fields. |
+| FR-111 | Printable receipt | Header: store name, address, phone, tax id. Body: receipt number, date, cashier, one entry per line (name, `qty x unit price`, line net amount), then subtotal, discount (if any), tax, **total**, payment method, amount paid and change (cash). Then the **tax breakdown by rate** (rate, taxable base, tax), and the footer message. |
+| FR-112 | Print action | Every signed-in user can print any receipt from the receipt dialog (*Print*). Only the receipt is printed: the application chrome, sidebar and dialogs never appear on paper. |
+| FR-113 | Paper size | `58 mm`, `80 mm` (default) or `A4`, chosen per browser/device (each workstation has its own printer) and remembered. Content never overflows the paper width; long names wrap. |
+| FR-114 | Auto-print | An optional per-device switch prints the receipt automatically right after a checkout. Off by default. It never prints when opening a past receipt. |
+| FR-115 | Refund slip | Each refund of a sale can be printed as a refund slip: heading `REFUND`, refund number, original sale number, date, user, refunded lines, subtotal, tax, total refunded and the method the money goes back through. |
+| FR-116 | Numbers agree | The printed lines, tax breakdown and totals are the stored values: the tax breakdown adds up to the sale's tax and the base plus tax to its total, to the cent. |
+| FR-117 | Safe text | Store settings, product names and reasons are printed as plain text, never interpreted as HTML. |
+| FR-118 | Settings page | Admins edit the store information in *Settings* and can *Print a test receipt* with sample data to check the layout and the printer. |
+| FR-119 | No side effects | Printing changes no data and needs no extra server call besides loading the store settings. |
+
 ### Reports
 | ID | Requirement | Acceptance criteria |
 |---|---|---|
@@ -169,6 +185,7 @@ multi-currency, payment gateway integration, password recovery by email, two-fac
 | UI-08 | Session | Sidebar shows the current user and role, a change-password action and Log out. Navigation hides what the role cannot use; a 401 returns to the login screen. |
 | UI-09 | Export (admin) | Products page: *Export CSV*. Sales page: From/To date inputs plus *Export sales* and *Export refunds*. Errors are shown; the file downloads without leaving the page. |
 | UI-10 | Barcode scan (POS) | *Scan barcode* field with a status line and a mute button; product tiles and the Products table show the barcode; the product form has the barcode field and *Generate*. |
+| UI-11 | Printing | Receipt dialog: *Print*, *Print refund slip* per refund, paper size selector and *Print automatically after each sale*. *Settings* page (admin): store information and *Print test receipt*. |
 
 ## 5. API contract
 
@@ -207,3 +224,30 @@ exported as `10.62`; a rate of `1800` as `18.00`.
   product saved with either.
 - Internal codes: `200000000001` + check digit 5 => `2000000000015`; generated codes always start with `200`.
 - A fast `5901234123457` + Enter is a scan; the same digits typed with 300 ms between keys are not.
+
+### 6.5 Printed receipt (80 mm)
+```
+        Pukio Demo Store
+        123 Market Street
+        Tel 555-0100  |  Tax ID TAX-0000000
+--------------------------------
+Receipt S-20261217-00084
+Dec 17, 2026 8:09 PM   Cashier: Demo Admin
+--------------------------------
+Cappuccino
+  2 x $3.20                $5.76
+Butter Croissant
+  1 x $2.75                $2.47
+--------------------------------
+Subtotal                  $14.08
+Discount                  -$1.57
+Tax                        $1.48
+TOTAL                     $15.56
+Card                      $15.56
+--------------------------------
+Tax 18%   base $9.68   tax $1.48
+--------------------------------
+    Thank you for your purchase!
+```
+Lines show the net amount after the discount, so the lines add up to the subtotal.
+The thermal printer driver controls the roll length: Pukio only sets the width and zero margins.

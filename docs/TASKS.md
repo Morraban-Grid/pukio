@@ -170,6 +170,31 @@ Status legend: `[x]` done and verified, `[ ]` pending. Each task references the 
 - [x] T-141 Playwright: simulated scanner (fast keys), manual typing not a scan, unknown code, stock limit, duplicates; screenshots.
 - [x] T-142 README update, final audit, commit and push.
 
+## Phase 10 - Store settings and receipt printing (v1.5)
+
+### 10.0 Specification
+- [x] T-150 Specify FR-110..FR-119 and UI-11 in `SPEC.md`; update `ARCHITECTURE.md`.
+
+### 10.1 Backend
+- [ ] T-151 Domain: `StoreSettings` with defaults, normalization and validation (FR-110).
+- [ ] T-152 Migration 4, `SettingsRepository`, `SettingsService` (FR-110).
+- [ ] T-153 HTTP: `GET/PUT /api/settings` with roles; demo settings in the seed (FR-110).
+- [ ] T-154 Backend tests: domain, repository, API (roles, validation, persistence).
+
+### 10.2 Frontend logic
+- [ ] T-155 Pure logic: tax breakdown by rate, device print preferences (+ unit tests) (FR-113, FR-114, FR-116).
+- [ ] T-156 Settings context and API client (FR-110).
+
+### 10.3 Frontend UI
+- [ ] T-157 Printable receipt and refund slip in a print portal; print CSS for 58/80 mm and A4 (FR-111, FR-112, FR-115, FR-117).
+- [ ] T-158 Receipt dialog: *Print*, refund slips, paper size and auto-print (FR-112..FR-115).
+- [ ] T-159 Settings page with test receipt (FR-118, UI-11).
+
+### 10.4 Delivery
+- [ ] T-160 Playwright: print media emulation, widths, one-page PDF, auto-print, refund slip, roles; screenshots.
+- [ ] T-161 README update, final audit, commit and push.
+
 ## Future
-- Camera-based barcode scanning, label and receipt printing, comparison with the previous period, multi-store,
+- Camera-based barcode scanning, label printing, direct ESC/POS/USB printing and a scannable receipt barcode,
+  comparison with the previous period, multi-store,
   PostgreSQL adapter, password recovery, two-factor authentication.

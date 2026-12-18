@@ -32,9 +32,9 @@ Dependencies point **inward only**: adapters -> application -> domain.
 ## Ports
 
 - **Inbound (driving):** `ProductUseCases`, `SaleUseCases`, `RefundUseCases`, `ReportUseCases`,
-  `AuthUseCases`, `UserUseCases`, `ExportUseCases`.
+  `AuthUseCases`, `UserUseCases`, `ExportUseCases`, `SettingsUseCases`.
 - **Outbound (driven):** `ProductRepository`, `SaleRepository`, `RefundRepository`,
-  `ReportRepository`, `ExportRepository`, `UserRepository`, `SessionRepository`, `PasswordHasher`,
+  `ReportRepository`, `ExportRepository`, `SettingsRepository`, `UserRepository`, `SessionRepository`, `PasswordHasher`,
   `TokenGenerator`, `TxManager`, `Clock`.
 
 Swapping SQLite for PostgreSQL, or HTTP for gRPC or a CLI, means writing a new adapter;
@@ -100,6 +100,16 @@ browser, a pure `ScanBuffer` decides what is a scan (speed and Enter) and a hook
 events; the POS then calls the lookup endpoint and applies the same cart rules as a click.
 Camera scanning would be one more input adapter producing the same `onScan(code)` event.
 
+## Receipt printing
+
+Printing is a **browser adapter**, not a backend feature: the server only stores the store
+information (`StoreSettings` in the domain, validated and normalized there). The frontend renders
+the receipt into a dedicated `#print-root` element (a React portal) that is hidden on screen;
+`@media print` hides the whole application and shows only that element, sized for 58 mm, 80 mm or
+A4. The pure part (tax breakdown by rate, device preferences) is unit-tested; the print CSS is
+verified in a real browser with print-media emulation and a generated PDF. A future ESC/POS or
+WebUSB printer would be one more adapter that consumes the same receipt data.
+
 ## CSV export
 
 The *data* is a use case; the *format* is an adapter concern. `ExportService` validates the
@@ -132,6 +142,7 @@ adapter over the same use case.
 | GET | `/api/sales`, `/api/sales/{id}` | History and receipt (with status and refunds) - any user |
 | POST | `/api/sales/{id}/refunds` | Refund items - admin |
 | GET | `/api/reports/summary?from=&to=` (or `?days=7`) | KPIs, daily series, top products, low stock for the range - admin |
+| GET / PUT | `/api/settings` | Store information for receipts - read: any user, write: admin |
 | GET | `/api/export/products.csv` | CSV of all products - admin |
 | GET | `/api/export/sales.csv?from=&to=` | CSV of sale lines - admin |
 | GET | `/api/export/refunds.csv?from=&to=` | CSV of refunded lines - admin |
