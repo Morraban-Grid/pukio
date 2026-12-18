@@ -58,8 +58,8 @@ type ReportQuery struct {
 	From string
 	To   string
 	Days int
-	// Compare is "" (none) or "previous": also report the period of the same
-	// length that ends the day before From.
+	// Compare is "" (none), "previous" (the period of the same length that ends
+	// the day before From) or "year" (the same dates one year earlier).
 	Compare string
 }
 

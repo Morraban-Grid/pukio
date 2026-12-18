@@ -148,3 +148,36 @@ func TestPreviousPeriodResolution(t *testing.T) {
 		t.Fatalf("invalid compare: %v", err)
 	}
 }
+
+func TestSamePeriodLastYear(t *testing.T) {
+	clock := newClock()
+	cases := []struct {
+		name             string
+		from, to         string
+		prevFrom, prevTo string
+		prevDays         int
+	}{
+		{"plain week", "2026-03-08", "2026-03-14", "2025-03-08", "2025-03-14", 7},
+		{"single day", "2026-06-01", "2026-06-01", "2025-06-01", "2025-06-01", 1},
+		{"leap day end moves to 28 Feb", "2024-02-01", "2024-02-29", "2023-02-01", "2023-02-28", 28},
+		{"leap day start", "2024-02-29", "2024-03-02", "2023-02-28", "2023-03-02", 3},
+		{"leap day alone", "2024-02-29", "2024-02-29", "2023-02-28", "2023-02-28", 1},
+		{"from a leap year to a leap year", "2028-02-29", "2028-03-01", "2027-02-28", "2027-03-01", 2},
+		{"year boundary", "2026-01-01", "2026-12-31", "2025-01-01", "2025-12-31", 365},
+		{"the previous year may be a day longer than the 366-day limit", "2025-01-02", "2026-01-02", "2024-01-02", "2025-01-02", 367},
+	}
+	for _, c := range cases {
+		spy := &callsReports{}
+		rep, err := application.NewReportService(spy, clock).Summary(context.Background(), application.ReportQuery{From: c.from, To: c.to, Compare: "year"})
+		if err != nil || rep.Previous == nil || len(spy.calls) != 2 {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		p := rep.Previous
+		if p.From != c.prevFrom || p.To != c.prevTo || p.Days != c.prevDays || spy.calls[1] != [2]string{c.prevFrom, c.prevTo} {
+			t.Errorf("%s: got %s..%s (%d days), want %s..%s (%d)", c.name, p.From, p.To, p.Days, c.prevFrom, c.prevTo, c.prevDays)
+		}
+		if rep.Revenue != 100 || p.Revenue != 200 {
+			t.Errorf("%s: the main period must come from the first query: %+v", c.name, rep.Revenue)
+		}
+	}
+}

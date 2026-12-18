@@ -556,6 +556,19 @@ func TestReportComparisonAPI(t *testing.T) {
 	if code := admin.code("GET", "/api/reports/summary?compare=last-year", ""); code != 400 {
 		t.Fatalf("invalid compare: %d", code)
 	}
+	// same period last year: the same dates one year earlier, nothing was sold then
+	lastYear := time.Now().AddDate(-1, 0, 0)
+	_, yoy, _ := admin.do("GET", "/api/reports/summary?from="+today+"&to="+today+"&compare=year", "")
+	py, _ := yoy["previous"].(map[string]any)
+	if py == nil || py["from"] != py["to"] || py["salesCount"].(float64) != 0 || len(py["daily"].([]any)) != 1 {
+		t.Fatalf("year comparison: %v", yoy["previous"])
+	}
+	if want := lastYear.Format("2006-01-02"); py["from"] != want && time.Now().Month() != time.February {
+		t.Fatalf("previous = %v, want %s", py["from"], want)
+	}
+	if yoy["revenue"].(float64) != 2360 {
+		t.Fatalf("the main period is unchanged: %v", yoy["revenue"])
+	}
 	if code := cashier.code("GET", "/api/reports/summary?compare=previous", ""); code != 403 {
 		t.Fatalf("cashiers cannot read reports: %d", code)
 	}

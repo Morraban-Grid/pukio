@@ -15,6 +15,8 @@ const (
 
 	// CompareWithPrevious asks for the period right before the requested one.
 	CompareWithPrevious = "previous"
+	// CompareWithLastYear asks for the same calendar dates one year earlier.
+	CompareWithLastYear = "year"
 )
 
 type ReportService struct {
@@ -29,8 +31,8 @@ func NewReportService(repo ReportRepository, clock Clock) *ReportService {
 // Summary reports the requested period. Days are calendar days of the
 // server's local time zone, the same ones stored in created_at.
 func (s *ReportService) Summary(ctx context.Context, q ReportQuery) (domain.Report, error) {
-	if q.Compare != "" && q.Compare != CompareWithPrevious {
-		return domain.Report{}, &domain.ValidationError{Msg: "'compare' must be 'previous'"}
+	if q.Compare != "" && q.Compare != CompareWithPrevious && q.Compare != CompareWithLastYear {
+		return domain.Report{}, &domain.ValidationError{Msg: "'compare' must be 'previous' or 'year'"}
 	}
 	from, to, err := s.resolve(q)
 	if err != nil {
@@ -41,15 +43,14 @@ func (s *ReportService) Summary(ctx context.Context, q ReportQuery) (domain.Repo
 		return domain.Report{}, err
 	}
 	rep.From, rep.To, rep.Days = from.Format(dateLayout), to.Format(dateLayout), daysBetween(from, to)
-	if q.Compare == CompareWithPrevious {
-		prevTo := from.AddDate(0, 0, -1)
-		prevFrom := prevTo.AddDate(0, 0, -(rep.Days - 1))
+	if q.Compare != "" {
+		prevFrom, prevTo := comparisonRange(q.Compare, from, to, rep.Days)
 		prev, err := s.repo.Summary(ctx, prevFrom, prevTo)
 		if err != nil {
 			return domain.Report{}, err
 		}
 		rep.Previous = &domain.PeriodSummary{
-			From: prevFrom.Format(dateLayout), To: prevTo.Format(dateLayout), Days: rep.Days,
+			From: prevFrom.Format(dateLayout), To: prevTo.Format(dateLayout), Days: daysBetween(prevFrom, prevTo),
 			Revenue: prev.Revenue, Subtotal: prev.Subtotal, Tax: prev.Tax, Discount: prev.Discount,
 			Refunded: prev.Refunded, RefundCount: prev.RefundCount, SalesCount: prev.SalesCount, AvgTicket: prev.AvgTicket, Daily: prev.Daily,
 		}
@@ -90,4 +91,25 @@ func daysBetween(from, to time.Time) int {
 	a := time.Date(from.Year(), from.Month(), from.Day(), 0, 0, 0, 0, time.UTC)
 	b := time.Date(to.Year(), to.Month(), to.Day(), 0, 0, 0, 0, time.UTC)
 	return int(b.Sub(a).Hours()/24) + 1
+}
+
+// comparisonRange returns the period to compare with: the one of the same length
+// that ends the day before from ("previous"), or the same calendar dates one year
+// earlier ("year").
+func comparisonRange(kind string, from, to time.Time, days int) (time.Time, time.Time) {
+	if kind == CompareWithLastYear {
+		return sameDayLastYear(from), sameDayLastYear(to)
+	}
+	prevTo := from.AddDate(0, 0, -1)
+	return prevTo.AddDate(0, 0, -(days - 1)), prevTo
+}
+
+// sameDayLastYear keeps month and day; 29 February becomes 28 February.
+// (time.AddDate would normalize it to 1 March of the previous year instead.)
+func sameDayLastYear(t time.Time) time.Time {
+	d := t.Day()
+	if t.Month() == time.February && d == 29 {
+		d = 28
+	}
+	return time.Date(t.Year()-1, t.Month(), d, 0, 0, 0, 0, t.Location())
 }
