@@ -18,6 +18,9 @@ type TopProduct struct {
 
 // Report is a read model with the key sales indicators of a period.
 type Report struct {
+	From        string // effective range, YYYY-MM-DD inclusive
+	To          string
+	Days        int
 	Revenue     Money // net of refunds, including tax
 	Subtotal    Money // net of refunds
 	Tax         Money // net of refunds

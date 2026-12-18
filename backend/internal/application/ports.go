@@ -50,8 +50,16 @@ type RefundUseCases interface {
 	Refund(ctx context.Context, cmd RefundCommand) (domain.Refund, error)
 }
 
+// ReportQuery selects the period: either From and To (YYYY-MM-DD, inclusive,
+// both required) or Days (the last N days, today included). From/To win.
+type ReportQuery struct {
+	From string
+	To   string
+	Days int
+}
+
 type ReportUseCases interface {
-	Summary(ctx context.Context, days int) (domain.Report, error)
+	Summary(ctx context.Context, q ReportQuery) (domain.Report, error)
 }
 
 type ExportUseCases interface {

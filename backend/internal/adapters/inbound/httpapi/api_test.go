@@ -400,3 +400,38 @@ func TestCSVExport(t *testing.T) {
 		}
 	}
 }
+
+func TestReportRangeParameters(t *testing.T) {
+	h := newAPI(t)
+	admin := login(t, h, "admin", "admin123")
+	_, p, _ := admin.do("POST", "/api/products", `{"sku":"rr-1","name":"Ranged","price":1000,"taxRateBp":0,"stock":50}`)
+	admin.do("POST", "/api/sales", `{"items":[{"productId":`+id(p, "id")+`,"quantity":2}],"payment":"card"}`)
+
+	today := time.Now().Format("2006-01-02")
+	week := time.Now().AddDate(0, 0, -6).Format("2006-01-02")
+
+	// default: last 7 days, with the effective range in the response
+	_, def, _ := admin.do("GET", "/api/reports/summary", "")
+	if def["from"] != week || def["to"] != today || def["days"].(float64) != 7 || def["revenue"].(float64) != 2000 {
+		t.Fatalf("default: %v", def)
+	}
+	_, three, _ := admin.do("GET", "/api/reports/summary?days=3", "")
+	if three["days"].(float64) != 3 || len(three["daily"].([]any)) != 3 {
+		t.Fatalf("days=3: %v", three)
+	}
+	// from/to win over days
+	_, rg, _ := admin.do("GET", "/api/reports/summary?from="+today+"&to="+today+"&days=30", "")
+	if rg["days"].(float64) != 1 || rg["from"] != today || rg["salesCount"].(float64) != 1 || len(rg["daily"].([]any)) != 1 {
+		t.Fatalf("range: %v", rg)
+	}
+	_, old, _ := admin.do("GET", "/api/reports/summary?from=2020-01-01&to=2020-01-31", "")
+	if old["days"].(float64) != 31 || old["salesCount"].(float64) != 0 || old["revenue"].(float64) != 0 || len(old["daily"].([]any)) != 31 {
+		t.Fatalf("empty range: %v", old)
+	}
+	for _, bad := range []string{"?from=" + today, "?to=" + today, "?from=nope&to=" + today, "?from=2026-02-01&to=2026-01-01", "?from=2020-01-01&to=2022-01-01"} {
+		code, body, _ := admin.do("GET", "/api/reports/summary"+bad, "")
+		if code != 400 || body["error"] == nil {
+			t.Errorf("%s = %d %v, want 400 with a message", bad, code, body)
+		}
+	}
+}

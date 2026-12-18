@@ -297,3 +297,85 @@ func TestExportLinesMatchTheApplicationTotals(t *testing.T) {
 		t.Fatal("refund must be found by its own date")
 	}
 }
+
+func TestReportRangeIsConsistent(t *testing.T) {
+	ctx := context.Background()
+	db, err := sqlite.Open("file:range_test?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	pr, sr, rr, rep := sqlite.NewProductRepository(db), sqlite.NewSaleRepository(db), sqlite.NewRefundRepository(db), sqlite.NewReportRepository(db)
+	now := time.Now()
+	day := func(back int) time.Time {
+		return time.Date(now.Year(), now.Month(), now.Day(), 12, 0, 0, 0, now.Location()).AddDate(0, 0, -back)
+	}
+
+	p := &domain.Product{SKU: "A", Name: "Apple", Category: "Fruit", Price: 1000, TaxRateBP: 1800, Stock: 100, Active: true, CreatedAt: now}
+	_ = pr.Create(ctx, p)
+	var saved []*domain.Sale
+	for _, back := range []int{10, 10, 5, 3, 3, 3, 0} { // sales on days -10, -5, -3 and today
+		s, err := domain.NewSale([]domain.Line{{Product: p, Quantity: 2}}, domain.PaymentCard, 0, 0, day(back))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := sr.Save(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+		saved = append(saved, s)
+	}
+	// a refund today for a sale made 10 days ago: it counts on the refund date
+	old, _ := sr.GetByID(ctx, saved[0].ID)
+	rf, err := domain.NewRefund(old, nil, []domain.RefundLine{{SaleItemID: old.Items[0].ID, Quantity: 1}}, "x", true, domain.User{ID: 1, DisplayName: "A"}, day(0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := rr.Save(ctx, rf); err != nil {
+		t.Fatal(err)
+	}
+
+	midnight := func(back int) time.Time {
+		d := day(back)
+		return time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, d.Location())
+	}
+	check := func(name string, fromBack, toBack, wantDays, wantSales int) domain.Report {
+		t.Helper()
+		r, err := rep.Summary(ctx, midnight(fromBack), midnight(toBack))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(r.Daily) != wantDays || r.SalesCount != wantSales {
+			t.Fatalf("%s: %d days, %d sales (want %d, %d)", name, len(r.Daily), r.SalesCount, wantDays, wantSales)
+		}
+		// FR-74: the daily series adds up to the totals
+		var rev, tax domain.Money
+		var n int
+		for _, d := range r.Daily {
+			rev += d.Revenue
+			tax += d.Tax
+			n += d.Sales
+		}
+		if rev != r.Revenue || tax != r.Tax || n != r.SalesCount {
+			t.Fatalf("%s: daily sums %d/%d/%d != totals %d/%d/%d", name, rev, tax, n, r.Revenue, r.Tax, r.SalesCount)
+		}
+		return r
+	}
+
+	all := check("whole range", 12, 0, 13, 7)
+	if all.Refunded != rf.Total || all.RefundCount != 1 {
+		t.Fatalf("refund: %+v", all)
+	}
+	check("last 4 days", 3, 0, 4, 4) // 3 sales at -3 and one today
+	check("only today", 0, 0, 1, 1)
+	check("empty past", 30, 20, 11, 0)
+	check("future", -1, -3, 3, 0)
+	one := check("single day with 3 sales", 3, 3, 1, 3)
+	if one.Daily[0].Sales != 3 || one.Refunded != 0 {
+		t.Fatalf("single day: %+v", one)
+	}
+	// the refund (today) is outside the -10..-5 window, so those sales are not reduced
+	w := check("window before the refund", 10, 5, 6, 3)
+	if w.Refunded != 0 || w.Revenue != 3*2360 {
+		t.Fatalf("window: %+v", w)
+	}
+}

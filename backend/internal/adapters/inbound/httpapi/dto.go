@@ -109,6 +109,9 @@ type topProductDTO struct {
 }
 
 type reportDTO struct {
+	From        string          `json:"from"`
+	To          string          `json:"to"`
+	Days        int             `json:"days"`
 	Revenue     int64           `json:"revenue"`
 	Subtotal    int64           `json:"subtotal"`
 	Tax         int64           `json:"tax"`
@@ -123,7 +126,7 @@ type reportDTO struct {
 }
 
 func toReportDTO(r domain.Report) reportDTO {
-	out := reportDTO{Revenue: int64(r.Revenue), Subtotal: int64(r.Subtotal), Tax: int64(r.Tax),
+	out := reportDTO{From: r.From, To: r.To, Days: r.Days, Revenue: int64(r.Revenue), Subtotal: int64(r.Subtotal), Tax: int64(r.Tax),
 		Discount: int64(r.Discount), Refunded: int64(r.Refunded), RefundCount: r.RefundCount, SalesCount: r.SalesCount, AvgTicket: int64(r.AvgTicket),
 		Daily: []dailyDTO{}, TopProducts: []topProductDTO{}, LowStock: toProductDTOs(r.LowStock)}
 	for _, d := range r.Daily {

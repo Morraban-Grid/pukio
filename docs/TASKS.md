@@ -127,14 +127,14 @@ Status legend: `[x]` done and verified, `[ ]` pending. Each task references the 
 - [x] T-110 Specify FR-70..FR-80 and update UI-01 in `SPEC.md`; update `ARCHITECTURE.md`.
 
 ### 8.1 Backend
-- [ ] T-111 Application: `ReportQuery`, range validation and limits (FR-70, FR-71, FR-80).
-- [ ] T-112 Domain and repository: effective `from`/`to`/`days` in the report; fix the end-of-day edge (FR-72, FR-73).
-- [ ] T-113 HTTP: `from`, `to`, `days` parameters and response fields (FR-70, FR-72).
+- [x] T-111 Application: `ReportQuery`, range validation and limits (FR-70, FR-71, FR-80).
+- [x] T-112 Domain and repository: effective `from`/`to`/`days` in the report; fix the end-of-day edge (FR-72, FR-73).
+- [x] T-113 HTTP: `from`, `to`, `days` parameters and response fields (FR-70, FR-72).
 
 ### 8.2 Backend tests
-- [ ] T-114 Service tests: precedence, defaults, limits, single bound, future dates.
-- [ ] T-115 Repository test: range filter, zero-filled series, consistency of daily sums (FR-73, FR-74).
-- [ ] T-116 API tests: parameters, 400 cases, response fields.
+- [x] T-114 Service tests: precedence, defaults, limits, single bound, future dates.
+- [x] T-115 Repository test: range filter, zero-filled series, consistency of daily sums (FR-73, FR-74).
+- [x] T-116 API tests: parameters, 400 cases, response fields.
 
 ### 8.3 Frontend
 - [ ] T-117 Pure date logic: presets, validation, URL parsing, series bucketing (+ unit tests) (FR-75..FR-77).
