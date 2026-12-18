@@ -70,6 +70,7 @@ func main() {
 		Reports:  application.NewReportService(reportRepo, clock),
 		Auth:     application.NewAuthService(userRepo, sessionRepo, hasher, tokens, clock),
 		Users:    users,
+		Export:   application.NewExportService(productRepo, sqlite.NewExportRepository(db)),
 	}, httpapi.Options{StaticDir: staticDir, SecureCookie: env("PUKIO_COOKIE_SECURE", "false") == "true"})
 	srv := &http.Server{Addr: addr, Handler: api.Handler(), ReadHeaderTimeout: 5 * time.Second}
 

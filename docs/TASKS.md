@@ -102,16 +102,16 @@ Status legend: `[x]` done and verified, `[ ]` pending. Each task references the 
 - [x] T-90 Specify FR-60..FR-68 and UI-09 in `SPEC.md`; update `ARCHITECTURE.md`.
 
 ### 7.1 Backend
-- [ ] T-91 Domain: `DateRange` validation, `SaleLine` / `RefundLine` read models, status from counts (FR-63).
-- [ ] T-92 Application: `ExportService` and ports (FR-60..FR-62).
-- [ ] T-93 SQLite: `ExportRepository` queries (FR-61, FR-62, FR-68).
-- [ ] T-94 HTTP: CSV encoder (BOM, CRLF, decimals, formula guard) (FR-64, FR-66).
-- [ ] T-95 HTTP: export routes, headers, file names, admin-only (FR-65, FR-67).
+- [x] T-91 Domain: `DateRange` validation, `SaleLine` / `RefundLine` read models, status from counts (FR-63).
+- [x] T-92 Application: `ExportService` and ports (FR-60..FR-62).
+- [x] T-93 SQLite: `ExportRepository` queries (FR-61, FR-62, FR-68).
+- [x] T-94 HTTP: CSV encoder (BOM, CRLF, decimals, formula guard) (FR-64, FR-66).
+- [x] T-95 HTTP: export routes, headers, file names, admin-only (FR-65, FR-67).
 
 ### 7.2 Tests
-- [ ] T-96 Domain and encoder tests: date range, quoting, formula guard, number formatting.
-- [ ] T-97 Repository test: line rows, refunded quantity, date filter, consistency with totals (FR-68).
-- [ ] T-98 API tests: content, headers, BOM, 401/403, 400 on bad dates, filter.
+- [x] T-96 Domain and encoder tests: date range, quoting, formula guard, number formatting.
+- [x] T-97 Repository test: line rows, refunded quantity, date filter, consistency with totals (FR-68).
+- [x] T-98 API tests: content, headers, BOM, 401/403, 400 on bad dates, filter.
 
 ### 7.3 Frontend
 - [ ] T-99 Download helper with error handling and file name parsing (+ unit test).

@@ -67,8 +67,13 @@ func (s Sale) Status() SaleStatus {
 			refunded += it.Quantity
 		}
 	}
+	return StatusFromCounts(sold, refunded)
+}
+
+// StatusFromCounts derives a sale status from sold and refunded units.
+func StatusFromCounts(sold, refunded int) SaleStatus {
 	switch {
-	case refunded == 0:
+	case refunded <= 0:
 		return SaleCompleted
 	case refunded >= sold:
 		return SaleRefunded

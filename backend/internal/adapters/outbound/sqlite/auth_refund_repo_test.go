@@ -204,3 +204,96 @@ func TestRefundsAndNetReport(t *testing.T) {
 		t.Fatalf("top product units must be net: %+v", report.TopProducts)
 	}
 }
+
+func TestExportLinesMatchTheApplicationTotals(t *testing.T) {
+	ctx := context.Background()
+	db, err := sqlite.Open("file:export_test?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	pr, sr, rr := sqlite.NewProductRepository(db), sqlite.NewSaleRepository(db), sqlite.NewRefundRepository(db)
+	ex := sqlite.NewExportRepository(db)
+	now := time.Now()
+	yesterday := now.AddDate(0, 0, -1)
+
+	a := &domain.Product{SKU: "A", Name: "Apple", Category: "Fruit", Price: 1000, TaxRateBP: 1800, Stock: 20, Active: true, CreatedAt: now}
+	b := &domain.Product{SKU: "B", Name: "Bread", Category: "Bakery", Price: 333, Stock: 20, Active: true, CreatedAt: now}
+	_ = pr.Create(ctx, a)
+	_ = pr.Create(ctx, b)
+
+	var sales []*domain.Sale
+	for _, at := range []time.Time{yesterday, now} {
+		s, err := domain.NewSale([]domain.Line{{Product: a, Quantity: 3}, {Product: b, Quantity: 2}}, domain.PaymentCard, 1000, 0, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.CashierName = "Cathy"
+		if err := sr.Save(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+		sales = append(sales, s)
+	}
+	// refund 2 of the 3 apples of the first sale, today
+	first, _ := sr.GetByID(ctx, sales[0].ID)
+	rf, err := domain.NewRefund(first, nil, []domain.RefundLine{{SaleItemID: first.Items[0].ID, Quantity: 2}}, "damaged, \"cracked\"", false, domain.User{ID: 1, DisplayName: "Admin"}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := rr.Save(ctx, rf); err != nil {
+		t.Fatal(err)
+	}
+
+	all, err := ex.SaleLines(ctx, domain.DateRange{})
+	if err != nil || len(all) != 4 {
+		t.Fatalf("lines: %d %v", len(all), err)
+	}
+	// ordered by sale, then line; status and refunded quantity come from the refunds
+	if all[0].SaleNumber != sales[0].Number || all[0].SKU != "A" || all[1].SKU != "B" || all[2].SaleNumber != sales[1].Number {
+		t.Fatalf("order: %+v", all)
+	}
+	if all[0].RefundedQuantity != 2 || all[1].RefundedQuantity != 0 || all[0].Status != domain.SalePartiallyRefunded || all[2].Status != domain.SaleCompleted {
+		t.Fatalf("status/refunded: %+v", all)
+	}
+	if all[0].Cashier != "Cathy" || all[0].Payment != domain.PaymentCard || all[0].SaleDate.IsZero() {
+		t.Fatalf("fields: %+v", all[0])
+	}
+	// consistency: the sum of line totals equals the sum of sale totals
+	var lines, totals domain.Money
+	for _, l := range all {
+		lines += l.LineTotal()
+	}
+	for _, s := range sales {
+		totals += s.Total
+	}
+	if lines != totals {
+		t.Fatalf("line totals %d != sale totals %d", lines, totals)
+	}
+
+	today := now.Format("2006-01-02")
+	if l, _ := ex.SaleLines(ctx, domain.DateRange{From: today}); len(l) != 2 || l[0].SaleNumber != sales[1].Number {
+		t.Fatalf("from filter: %d", len(l))
+	}
+	if l, _ := ex.SaleLines(ctx, domain.DateRange{To: yesterday.Format("2006-01-02")}); len(l) != 2 || l[0].SaleNumber != sales[0].Number {
+		t.Fatalf("to filter: %d", len(l))
+	}
+	if l, _ := ex.SaleLines(ctx, domain.DateRange{From: "2000-01-01", To: "2000-01-02"}); len(l) != 0 {
+		t.Fatal("empty range must return no rows")
+	}
+
+	refunds, err := ex.RefundLines(ctx, domain.DateRange{})
+	if err != nil || len(refunds) != 1 {
+		t.Fatalf("refund lines: %d %v", len(refunds), err)
+	}
+	r0 := refunds[0]
+	if r0.Total() != rf.Total || r0.SaleNumber != first.Number || r0.Quantity != 2 || r0.Restocked || r0.Reason != `damaged, "cracked"` || r0.User != "Admin" || r0.Product != "Apple" {
+		t.Fatalf("refund line: %+v", r0)
+	}
+	// refunds are filtered by refund date, not by sale date
+	if l, _ := ex.RefundLines(ctx, domain.DateRange{To: yesterday.Format("2006-01-02")}); len(l) != 0 {
+		t.Fatal("refund happened today")
+	}
+	if l, _ := ex.RefundLines(ctx, domain.DateRange{From: today, To: today}); len(l) != 1 {
+		t.Fatal("refund must be found by its own date")
+	}
+}

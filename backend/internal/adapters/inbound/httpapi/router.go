@@ -22,6 +22,7 @@ type Deps struct {
 	Reports  application.ReportUseCases
 	Auth     application.AuthUseCases
 	Users    application.UserUseCases
+	Export   application.ExportUseCases
 }
 
 type Options struct {
@@ -74,6 +75,10 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/users", adminOnly(s.listUsers))
 	mux.Handle("POST /api/users", adminOnly(s.createUser))
 	mux.Handle("PUT /api/users/{id}", adminOnly(s.updateUser))
+
+	mux.Handle("GET /api/export/products.csv", adminOnly(s.exportProducts))
+	mux.Handle("GET /api/export/sales.csv", adminOnly(s.exportSales))
+	mux.Handle("GET /api/export/refunds.csv", adminOnly(s.exportRefunds))
 
 	// Unknown API paths must not fall through to the SPA.
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {

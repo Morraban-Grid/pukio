@@ -54,6 +54,13 @@ type ReportUseCases interface {
 	Summary(ctx context.Context, days int) (domain.Report, error)
 }
 
+type ExportUseCases interface {
+	// Products returns every product, inactive ones included.
+	Products(ctx context.Context) ([]domain.Product, error)
+	SaleLines(ctx context.Context, from, to string) ([]domain.SaleExportLine, error)
+	RefundLines(ctx context.Context, from, to string) ([]domain.RefundExportLine, error)
+}
+
 type AuthUseCases interface {
 	// Login returns the raw session token; it is only ever stored hashed.
 	Login(ctx context.Context, username, password string) (token string, user domain.User, err error)
@@ -126,6 +133,11 @@ type RefundRepository interface {
 
 type ReportRepository interface {
 	Summary(ctx context.Context, from, to time.Time) (domain.Report, error)
+}
+
+type ExportRepository interface {
+	SaleLines(ctx context.Context, r domain.DateRange) ([]domain.SaleExportLine, error)
+	RefundLines(ctx context.Context, r domain.DateRange) ([]domain.RefundExportLine, error)
 }
 
 type UserRepository interface {

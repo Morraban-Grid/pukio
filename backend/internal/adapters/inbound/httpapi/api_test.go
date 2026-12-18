@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/bcrypt"
 
@@ -38,6 +39,7 @@ func newAPI(t *testing.T) http.Handler {
 		Reports:  application.NewReportService(sqlite.NewReportRepository(db), c),
 		Auth:     application.NewAuthService(ur, ss, hasher, tokens, c),
 		Users:    users,
+		Export:   application.NewExportService(pr, sqlite.NewExportRepository(db)),
 	}, httpapi.Options{}).Handler()
 }
 
@@ -93,7 +95,8 @@ func TestEveryProtectedRouteRequiresASession(t *testing.T) {
 		{"DELETE", "/api/products/1"}, {"POST", "/api/sales"}, {"GET", "/api/sales"}, {"GET", "/api/sales/1"},
 		{"POST", "/api/sales/1/refunds"}, {"GET", "/api/reports/summary"}, {"GET", "/api/users"},
 		{"POST", "/api/users"}, {"PUT", "/api/users/1"}, {"GET", "/api/auth/me"}, {"POST", "/api/auth/logout"},
-		{"POST", "/api/auth/password"},
+		{"POST", "/api/auth/password"}, {"GET", "/api/export/products.csv"}, {"GET", "/api/export/sales.csv"},
+		{"GET", "/api/export/refunds.csv"},
 	}
 	for _, r := range routes {
 		if code := anon.code(r[0], r[1], `{}`); code != 401 {
@@ -308,4 +311,92 @@ func TestUserManagementOverAPI(t *testing.T) {
 		t.Fatalf("change password: %d", code)
 	}
 	login(t, h, "admin", "another-pass")
+}
+
+func TestCSVExport(t *testing.T) {
+	h := newAPI(t)
+	admin, cashier := login(t, h, "admin", "admin123"), login(t, h, "cashier", "cashier123")
+	anon := &client{t: t, h: h}
+
+	// permissions: admin only
+	for _, path := range []string{"/api/export/products.csv", "/api/export/sales.csv", "/api/export/refunds.csv"} {
+		if got := anon.code("GET", path, ""); got != 401 {
+			t.Errorf("anonymous %s = %d", path, got)
+		}
+		if got := cashier.code("GET", path, ""); got != 403 {
+			t.Errorf("cashier %s = %d", path, got)
+		}
+		if got := admin.code("GET", path, ""); got != 200 {
+			t.Errorf("admin %s = %d", path, got)
+		}
+	}
+
+	// data, including a formula-injection attempt and special characters
+	_, p, _ := admin.do("POST", "/api/products", `{"sku":"csv-1","name":"=HYPERLINK(\"http://evil\")","category":"Salt, fine","price":1062,"taxRateBp":1800,"stock":9}`)
+	pid := id(p, "id")
+	_, sale, _ := admin.do("POST", "/api/sales", `{"items":[{"productId":`+pid+`,"quantity":2}],"payment":"card","discountBp":1000}`)
+	sid, item := id(sale, "id"), id(sale["items"].([]any)[0].(map[string]any), "id")
+	if code := admin.code("POST", "/api/sales/"+sid+"/refunds", `{"items":[{"saleItemId":`+item+`,"quantity":1}],"reason":"+cmd, \"quoted\"","restock":true}`); code != 201 {
+		t.Fatalf("refund: %d", code)
+	}
+
+	get := func(path string) (string, *httptest.ResponseRecorder) {
+		_, _, rec := admin.do("GET", path, "")
+		return rec.Body.String(), rec
+	}
+
+	body, rec := get("/api/export/products.csv")
+	if rec.Header().Get("Content-Type") != "text/csv; charset=utf-8" || rec.Header().Get("Content-Disposition") != `attachment; filename="pukio-products.csv"` {
+		t.Fatalf("headers: %v", rec.Header())
+	}
+	if !strings.HasPrefix(body, "\xEF\xBB\xBF") {
+		t.Fatal("UTF-8 BOM expected")
+	}
+	if !strings.Contains(body, "\r\n") || strings.Contains(strings.ReplaceAll(body, "\r\n", ""), "\n") {
+		t.Fatal("CRLF line endings expected")
+	}
+	if !strings.HasPrefix(body, "\xEF\xBB\xBFsku,name,category,price,tax_rate_percent,stock,active,created_at\r\n") {
+		t.Fatalf("header row: %q", body)
+	}
+	// formula neutralized and escaped; comma cell quoted; money and rate formatted; stock 9 - 2 sold + 1 refunded = 8
+	if !strings.Contains(body, `CSV-1,"'=HYPERLINK(""http://evil"")","Salt, fine",10.62,18.00,8,true,`) {
+		t.Fatalf("product row: %q", body)
+	}
+
+	body, rec = get("/api/export/sales.csv")
+	if rec.Header().Get("Content-Disposition") != `attachment; filename="pukio-sales.csv"` {
+		t.Fatalf("sales file name: %v", rec.Header())
+	}
+	// 2 x 10.62 = 21.24, 10% off = 2.12, net 19.12, 18% tax = 3.44, total 22.56, one unit refunded
+	if !strings.Contains(body, `CSV-1`) || !strings.Contains(body, `,2,10.62,2.12,19.12,18.00,3.44,22.56,1`+"\r\n") || !strings.Contains(body, ",partially_refunded,") {
+		t.Fatalf("sales row: %q", body)
+	}
+	if !strings.Contains(body, "sale_number,sale_date,cashier,payment,status,sku,product,quantity,unit_price,discount,net,tax_rate_percent,tax,line_total,refunded_quantity\r\n") {
+		t.Fatalf("sales header: %q", body)
+	}
+
+	body, _ = get("/api/export/refunds.csv")
+	// 1 unit: net 9.56, tax 1.72, total 11.28; reason is neutralized and quoted
+	if !strings.Contains(body, `,1,9.56,1.72,11.28,"'+cmd, ""quoted""",true`+"\r\n") {
+		t.Fatalf("refund row: %q", body)
+	}
+
+	// date range: filter, file name and validation
+	today := time.Now().Format("2006-01-02")
+	body, rec = get("/api/export/sales.csv?from=" + today + "&to=" + today)
+	if !strings.Contains(body, "CSV-1") || rec.Header().Get("Content-Disposition") != `attachment; filename="pukio-sales-`+today+`_`+today+`.csv"` {
+		t.Fatalf("today range: %v", rec.Header())
+	}
+	body, _ = get("/api/export/sales.csv?to=2000-01-01")
+	if strings.Contains(body, "CSV-1") {
+		t.Fatal("old range must exclude today's sale")
+	}
+	for _, bad := range []string{"?from=yesterday", "?to=31/12/2026", "?from=2026-02-01&to=2026-01-01"} {
+		if code := admin.code("GET", "/api/export/sales.csv"+bad, ""); code != 400 {
+			t.Errorf("%s = %d, want 400", bad, code)
+		}
+		if code := admin.code("GET", "/api/export/refunds.csv"+bad, ""); code != 400 {
+			t.Errorf("refunds %s = %d, want 400", bad, code)
+		}
+	}
 }
