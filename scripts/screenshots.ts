@@ -1,5 +1,5 @@
 // Drives the real UI with Chromium, asserts the main flows and writes docs/screenshots/*.png.
-// Usage: BASE_URL=http://localhost:8080 node scripts/screenshots.mjs
+// Usage: BASE_URL=http://localhost:8080 node scripts/screenshots.ts (Node 22.18+ runs TypeScript natively)
 import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
 import assert from "node:assert/strict";
@@ -13,7 +13,7 @@ mkdirSync(out, { recursive: true });
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
-const shot = (name) => page.screenshot({ path: `${out}${name}.png` });
+const shot = (name: string) => page.screenshot({ path: `${out}${name}.png` });
 
 // Dashboard
 await page.goto(base);
@@ -64,7 +64,7 @@ await page.getByText("Test Matcha Latte").waitFor();
 await page.getByPlaceholder("Search by name or SKU…").fill("matcha");
 await page.waitForFunction(() => document.querySelectorAll("table.data tbody tr").length === 1);
 // Deactivate it again so repeated runs stay clean
-page.once("dialog", (d) => d.accept());
+page.once("dialog", (d: { accept: () => Promise<void> }) => d.accept());
 await page.getByRole("button", { name: "Deactivate" }).click();
 await page.waitForFunction(() => document.querySelectorAll("table.data tbody tr").length === 0);
 await page.getByPlaceholder("Search by name or SKU…").fill("");

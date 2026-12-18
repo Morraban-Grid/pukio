@@ -18,4 +18,4 @@ test:
 	cd frontend && npm run typecheck && npm test
 
 screenshots:  ## Regenerates docs/screenshots (needs Playwright Chromium)
-	node scripts/screenshots.mjs
+	node scripts/screenshots.ts

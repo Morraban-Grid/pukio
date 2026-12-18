@@ -100,7 +100,7 @@ used in any calculation. Details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
 ## Regenerating the screenshots
 
-`make screenshots` drives the UI with Playwright (asserting the main flows) and rewrites
+`make screenshots` drives the UI with Playwright (a TypeScript script that asserts the main flows) and rewrites
 `docs/screenshots/`. Start the app first with demo data and set `BASE_URL` if needed.
 
 ## License
